@@ -1,14 +1,13 @@
-#include "raylib.h"
+#include "Player.h"
+#include "raymath.h"
 #include <cmath>
 #include <initializer_list>
 
 namespace {
-constexpr int width = 1280;
-constexpr int height = 720;
+using namespace Balance;
+enum class Screen { Title, Room, Paused };
 constexpr int eyeY = 290;
 constexpr int fontSize = 72;
-constexpr double blinkPeriod = 3.5;
-constexpr double blinkDuration = 0.32;
 constexpr Color background{5, 13, 26, 255};
 constexpr Color pearl{198, 244, 235, 255};
 constexpr Color teal{33, 184, 175, 255};
@@ -46,18 +45,77 @@ void drawEye(float openness) {
         }
     }
 }
+void centeredText(const char* text, int y, int size, Color color) {
+    DrawText(text, (width - MeasureText(text, size)) / 2, y, size, color);
+}
+
+void drawPlayer(const Player& player) {
+    const Vector2 p = player.position();
+    const Vector2 aim = player.facing();
+    const Color glow = player.isInvincible() ? GOLD : teal;
+    DrawCircleV(p, radius, glow);
+    DrawCircleV(p, radius - 3, background);
+    DrawEllipse(int(p.x), int(p.y), 11, 7, pearl);
+    DrawCircleV(Vector2Add(p, Vector2Scale(aim, 4)), 4, background);
+    DrawLineEx(Vector2Add(p, Vector2Scale(aim, radius)),
+               Vector2Add(p, Vector2Scale(aim, radius + 14)), 4, glow);
+}
+
+void drawRoom(const Player& player) {
+    DrawRectangleRec(room, Color{10, 32, 46, 255});
+    DrawRectangleLinesEx(room, 2, teal);
+    drawPlayer(player);
+
+    DrawText(TextFormat("HP  %d / %d", player.health(), maxHealth), 60, 24, 24, pearl);
+    DrawRectangle(60, 58, 200 * player.health() / maxHealth, 6, teal);
+    centeredText("FLOOR  01", 32, 28, pearl);
+    const float cooldown = player.cooldown();
+    const char* label = cooldown > 0 ? TextFormat("ROLL  %.2f s", cooldown) : "ROLL  READY";
+    DrawText(label, width - 260, 24, 24, pearl);
+    DrawRectangle(width - 260, 58, 200, 6, DARKGRAY);
+    DrawRectangle(width - 260, 58, int(200 * (1 - cooldown / rollCooldown)), 6, teal);
+    centeredText("WASD  MOVE       MOUSE  AIM       RIGHT CLICK  ROLL       ESC  PAUSE", 682, 18, pearl);
+}
+
+void updateRoom(Player& player) {
+    Vector2 movement{};
+    if (IsKeyDown(KEY_W)) movement.y -= 1;
+    if (IsKeyDown(KEY_S)) movement.y += 1;
+    if (IsKeyDown(KEY_A)) movement.x -= 1;
+    if (IsKeyDown(KEY_D)) movement.x += 1;
+    player.update(GetFrameTime(), movement, GetMousePosition(), IsMouseButtonPressed(MOUSE_BUTTON_RIGHT));
+}
 } // namespace
 
 int main() {
     InitWindow(width, height, "NIGHTMARE");
-    SetTargetFPS(60);
-    const int titleX = (width - MeasureText("NIGHTMARE", fontSize)) / 2;
+    SetExitKey(KEY_NULL);
+    SetTargetFPS(targetFPS);
+    Screen screen = Screen::Title;
+    Player player;
     while (!WindowShouldClose()) {
-        const float openness = eyeOpenness(GetTime());
+        if (screen == Screen::Title) {
+            if (IsKeyPressed(KEY_ENTER)) screen = Screen::Room;
+        } else if (IsKeyPressed(KEY_ESCAPE)) {
+            screen = screen == Screen::Room ? Screen::Paused : Screen::Room;
+        } else if (screen == Screen::Room) {
+            updateRoom(player);
+        }
+
         BeginDrawing();
         ClearBackground(background);
-        drawEye(openness);
-        DrawText("NIGHTMARE", titleX, 422, fontSize, pearl);
+        if (screen == Screen::Title) {
+            drawEye(eyeOpenness(GetTime()));
+            centeredText("NIGHTMARE", 422, fontSize, pearl);
+            centeredText("PRESS ENTER", 548, 24, teal);
+        } else {
+            drawRoom(player);
+            if (screen == Screen::Paused) {
+                DrawRectangleRec(room, Fade(background, 0.8f));
+                centeredText("PAUSED", 320, 48, pearl);
+                centeredText("ESC  TO RESUME", 390, 22, teal);
+            }
+        }
         EndDrawing();
     }
     CloseWindow();

@@ -5,6 +5,6 @@ set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build static raylib" FORCE)
 set(BUILD_EXAMPLES OFF CACHE BOOL "Skip raylib examples" FORCE)
 add_subdirectory(third_party/raylib)
 
-add_executable(nightmare src/main.cpp)
+add_executable(nightmare src/main.cpp src/Player.cpp src/Player.h src/Balance.h)
 set_target_properties(nightmare PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
 target_link_libraries(nightmare PRIVATE raylib)

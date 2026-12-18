@@ -14,7 +14,7 @@ if ($LASTEXITCODE -eq 0) {
 }
 ```
 
-窗口大小为 1280×720。深色背景上显示 NIGHTMARE，眼睛约每 3.5 秒眨一次。点击右上角 × 或按 Esc 退出。
+在 1280×720 标题界面按 Enter 进入第 1 层空房间。WASD 移动，鼠标瞄准。单击右键沿移动方向翻滚，静止时朝鼠标翻滚。翻滚期间角色变为金色，冷却从翻滚开始计算。按 Esc 暂停或继续，点击窗口右上角 × 退出。
 
 Release 版可在配置成功后用 `& $cmake --build build --config Release --target nightmare` 构建，产物为 `build/Release/nightmare.exe`。
 

@@ -1,0 +1,37 @@
+#include "Player.h"
+#include "raymath.h"
+#include <algorithm>
+
+void Player::faceMouse(Vector2 mouse) {
+    Vector2 offset = Vector2Subtract(mouse, center);
+    if (Vector2LengthSqr(offset) > 0) aim = Vector2Normalize(offset);
+}
+
+void Player::move(Vector2 direction, float distance) {
+    using namespace Balance;
+    center = Vector2Add(center, Vector2Scale(direction, distance));
+    center.x = std::clamp(center.x, room.x + radius, room.x + room.width - radius);
+    center.y = std::clamp(center.y, room.y + radius, room.y + room.height - radius);
+}
+
+void Player::update(float dt, Vector2 movement, Vector2 mouse, bool rollPressed) {
+    using namespace Balance;
+    dt = std::clamp(dt, 0.0f, maxFrameTime);
+    faceMouse(mouse);
+    movement = Vector2Normalize(movement);
+    if (rollPressed && cooldownLeft <= 0) {
+        rollDirection = Vector2LengthSqr(movement) > 0 ? movement : aim;
+        rollLeft = rollDuration;
+        cooldownLeft = rollCooldown;
+    }
+
+    // A roll can finish partway through a frame. Walk for the remaining time.
+    const float rolling = std::min(dt, rollLeft);
+    move(rollDirection, rollSpeed * rolling);
+    move(movement, walkSpeed * (dt - rolling));
+    // Ignore rounding errors smaller than a microsecond at the end of a timer.
+    constexpr float epsilon = 0.000001f;
+    rollLeft = rollLeft <= dt + epsilon ? 0 : rollLeft - dt;
+    cooldownLeft = cooldownLeft <= dt + epsilon ? 0 : cooldownLeft - dt;
+    faceMouse(mouse);
+}
