@@ -13,7 +13,9 @@ public:
     Vector2 facing() const { return aim; }
     int health() const { return hp; }
     float cooldown() const { return cooldownLeft; }
-    bool isInvincible() const { return rollLeft > 0; }
+    bool rolling() const { return rollLeft > 0; }
+    bool isInvincible() const { return rolling() || protection > 0; }
+    void takeHit();
 
 private:
     std::array<std::unique_ptr<Weapon>, 2> weapons{
@@ -24,6 +26,7 @@ private:
     Vector2 rollDirection{};
     int hp = Balance::maxHealth;
     float rollLeft = 0;
+    float protection = 0;
     float cooldownLeft = 0;
 
     void move(Vector2 direction, float distance);

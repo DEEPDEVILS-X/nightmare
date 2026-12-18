@@ -1,4 +1,4 @@
-#include "Player.h"
+#include "Room.h"
 #include "raymath.h"
 #include <algorithm>
 #include <cmath>
@@ -6,7 +6,6 @@
 
 namespace {
 using namespace Balance;
-enum class Screen { Title, Room, Paused };
 constexpr int eyeY = 290;
 constexpr int fontSize = 72;
 constexpr Color background{5, 13, 26, 255};
@@ -53,7 +52,8 @@ void centeredText(const char* text, int y, int size, Color color) {
 void drawPlayer(const Player& player) {
     const Vector2 p = player.position();
     const Vector2 aim = player.facing();
-    const Color glow = player.isInvincible() ? GOLD : teal;
+    const Color glow = player.rolling() ? GOLD : player.isInvincible() ? WHITE : teal;
+    if (player.isInvincible()) DrawCircleLinesV(p, radius + 6, glow);
     DrawCircleV(p, radius, glow);
     DrawCircleV(p, radius - 3, background);
     DrawEllipse(int(p.x), int(p.y), 11, 7, pearl);
@@ -69,27 +69,43 @@ void drawCombat(const Combat& combat) {
         DrawCircleSector(combat.slashOrigin, swordRange, start, end, 32, Fade(GOLD, 0.32f));
         DrawCircleSectorLines(combat.slashOrigin, swordRange, start, end, 32, GOLD);
     }
-    for (const Target& target : combat.targets) {
-        int x = int(target.center.x), y = int(target.center.y);
-        if (target.hp == 0) {
-            DrawCircleLines(x, y, targetRadius, target.flash > 0 ? GOLD : DARKGRAY);
-            DrawText(TextFormat("%.1f", target.respawn), x - 14, y - 9, 18, pearl);
-            continue;
+    for (const auto& enemy : combat.enemies) {
+        if (enemy->hp == 0) continue;
+        Vector2 p = enemy->center;
+        float angle = std::atan2(enemy->aim.y, enemy->aim.x) * RAD2DEG;
+        if (enemy->phase == Phase::Windup) {
+            float start = angle - meleeAngle / 2;
+            float end = angle + meleeAngle / 2;
+            DrawCircleSector(p, meleeRange, start, end, 32, Fade(RED, 0.38f));
+            DrawCircleSectorLines(p, meleeRange, start, end, 32, RED);
         }
-        Color ring = target.flash > 0 ? GOLD : Color{247, 119, 98, 255};
-        DrawCircleV(target.center, targetRadius, ring);
-        DrawCircleV(target.center, targetRadius - 5, background);
-        DrawCircleV(target.center, 10, ring);
-        DrawRectangle(x - 36, y - 36, 72, 5, DARKGRAY);
-        DrawRectangle(x - 36, y - 36, 72 * target.hp / targetHealth, 5, ring);
-        const char* hp = TextFormat("%d / %d", target.hp, targetHealth);
-        DrawText(hp, x - MeasureText(hp, 18) / 2, y - 60, 18, pearl);
+        if (enemy->phase == Phase::Track || enemy->phase == Phase::Locked) {
+            bool locked = enemy->phase == Phase::Locked;
+            Vector2 end = Vector2Add(p, Vector2Scale(enemy->aim, width + height));
+            DrawLineEx(p, end, locked ? 4 : 1, locked ? RED : ORANGE);
+        }
+        Color color = enemy->ranged ? VIOLET : Color{247, 119, 98, 255};
+        if (enemy->flash > 0) color = GOLD;
+        DrawPoly(p, enemy->ranged ? 4 : 6, enemyRadius, angle, color);
+        DrawCircleV(p, 13, background);
+        DrawCircleV(Vector2Add(p, Vector2Scale(enemy->aim, 7)), 5, color);
+        int x = int(p.x), y = int(p.y) - 36;
+        if (y < room.y + 20) y = int(p.y) + 52;
+        DrawRectangle(x - 36, y, 72, 5, DARKGRAY);
+        DrawRectangle(x - 36, y, 72 * enemy->hp / enemyHealth, 5, color);
+        const char* hp = TextFormat("%d / %d", enemy->hp, enemyHealth);
+        DrawText(hp, x - MeasureText(hp, 16) / 2, y - 19, 16, pearl);
     }
     for (const Arrow& arrow : combat.arrows) {
         Vector2 base = Vector2Subtract(arrow.tip, Vector2Scale(arrow.direction, 10));
         Vector2 side{-arrow.direction.y * 5, arrow.direction.x * 5};
         DrawLineEx(Vector2Subtract(arrow.tip, Vector2Scale(arrow.direction, 27)), base, 3, pearl);
         DrawTriangle(arrow.tip, Vector2Subtract(base, side), Vector2Add(base, side), GOLD);
+    }
+    for (const Shot& shot : combat.shots) {
+        DrawCircleV(shot.center, shotRadius + 4, Fade(RED, 0.35f));
+        DrawCircleV(shot.center, shotRadius, RED);
+        DrawCircleV(shot.center, 3, WHITE);
     }
 }
 
@@ -113,17 +129,22 @@ void drawRoom(const Player& player, const Combat& combat) {
     centeredText("WASD  MOVE      MOUSE  AIM      LMB  ATTACK      Q  SWITCH      RMB  ROLL      ESC  PAUSE", 682, 18, pearl);
 }
 
-void updateRoom(Player& player, Combat& combat) {
+void handleInput(Room& game) {
+    if (game.screen == Screen::Title || game.screen == Screen::Defeat || game.screen == Screen::Cleared) {
+        if (IsKeyPressed(KEY_ENTER)) game.start();
+        return;
+    }
+    if (IsKeyPressed(KEY_ESCAPE)) {
+        game.pauseOrResume();
+        return;
+    }
     Vector2 movement{};
     if (IsKeyDown(KEY_W)) movement.y -= 1;
     if (IsKeyDown(KEY_S)) movement.y += 1;
     if (IsKeyDown(KEY_A)) movement.x -= 1;
     if (IsKeyDown(KEY_D)) movement.x += 1;
-    const float dt = std::clamp(GetFrameTime(), 0.0f, maxFrameTime);
-    combat.update(dt);
-    player.update(dt, movement, GetMousePosition(), IsMouseButtonPressed(MOUSE_BUTTON_RIGHT));
-    if (IsKeyPressed(KEY_Q)) player.switchWeapon();
-    if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) player.attack(combat);
+    game.update(GetFrameTime(), movement, GetMousePosition(), IsMouseButtonPressed(MOUSE_BUTTON_RIGHT),
+                IsKeyPressed(KEY_Q), IsMouseButtonDown(MOUSE_BUTTON_LEFT));
 }
 } // namespace
 
@@ -131,30 +152,24 @@ int main() {
     InitWindow(width, height, "NIGHTMARE");
     SetExitKey(KEY_NULL);
     SetTargetFPS(targetFPS);
-    Screen screen = Screen::Title;
-    Player player;
-    Combat combat;
+    Room game;
     while (!WindowShouldClose()) {
-        if (screen == Screen::Title) {
-            if (IsKeyPressed(KEY_ENTER)) screen = Screen::Room;
-        } else if (IsKeyPressed(KEY_ESCAPE)) {
-            screen = screen == Screen::Room ? Screen::Paused : Screen::Room;
-        } else if (screen == Screen::Room) {
-            updateRoom(player, combat);
-        }
+        handleInput(game);
 
         BeginDrawing();
         ClearBackground(background);
-        if (screen == Screen::Title) {
+        if (game.screen == Screen::Title) {
             drawEye(eyeOpenness(GetTime()));
             centeredText("NIGHTMARE", 422, fontSize, pearl);
             centeredText("PRESS ENTER", 548, 24, teal);
         } else {
-            drawRoom(player, combat);
-            if (screen == Screen::Paused) {
+            drawRoom(game.player, game.combat);
+            if (game.screen != Screen::Battle) {
                 DrawRectangleRec(room, Fade(background, 0.8f));
-                centeredText("PAUSED", 320, 48, pearl);
-                centeredText("ESC  TO RESUME", 390, 22, teal);
+                bool paused = game.screen == Screen::Paused;
+                bool lost = game.screen == Screen::Defeat;
+                centeredText(paused ? "PAUSED" : lost ? "DEFEAT" : "ROOM CLEARED", 320, 48, lost ? RED : pearl);
+                centeredText(paused ? "ESC  TO RESUME" : "ENTER  TO RESTART", 390, 22, teal);
             }
         }
         EndDrawing();

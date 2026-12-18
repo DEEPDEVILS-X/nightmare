@@ -3,7 +3,13 @@
 #include <algorithm>
 
 void Player::attack(Combat& combat) {
-    if (!isInvincible()) weapons[active]->attack(center, aim, combat);
+    if (!rolling() && hp > 0) weapons[active]->attack(center, aim, combat);
+}
+
+void Player::takeHit() {
+    if (isInvincible() || hp == 0) return;
+    hp = std::max(0, hp - Balance::enemyDamage);
+    protection = Balance::hurtProtection;
 }
 
 void Player::faceMouse(Vector2 mouse) {
@@ -36,6 +42,7 @@ void Player::update(float dt, Vector2 movement, Vector2 mouse, bool rollPressed)
     move(movement, walkSpeed * (dt - rolling));
     // Ignore rounding errors smaller than a microsecond at the end of a timer.
     constexpr float epsilon = 0.000001f;
+    protection = protection <= dt + epsilon ? 0 : protection - dt;
     rollLeft = rollLeft <= dt + epsilon ? 0 : rollLeft - dt;
     cooldownLeft = cooldownLeft <= dt + epsilon ? 0 : cooldownLeft - dt;
     faceMouse(mouse);

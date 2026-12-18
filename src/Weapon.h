@@ -1,15 +1,7 @@
 #pragma once
-#include "Balance.h"
+#include "Enemy.h"
 #include <array>
-#include <vector>
-
-struct Target {
-    Vector2 center;
-    int hp = Balance::targetHealth;
-    float flash = 0;
-    float respawn = 0;
-    void takeDamage(int damage);
-};
+#include <memory>
 
 struct Arrow {
     Vector2 tip;
@@ -17,12 +9,14 @@ struct Arrow {
 };
 
 struct Combat {
-    std::array<Target, 2> targets{{Target{{820, 376}}, Target{{1050, 376}}}};
+    std::array<std::unique_ptr<Enemy>, 2> enemies{
+        std::make_unique<Chaser>(), std::make_unique<Shooter>()};
+    std::vector<Shot> shots;
     std::vector<Arrow> arrows;
     Vector2 slashOrigin{};
     float slashAngle = 0;
     float slashLeft = 0;
-    void update(float dt);
+    void update(float dt, Player& player);
 };
 
 class Weapon {

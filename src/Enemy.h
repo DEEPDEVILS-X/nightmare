@@ -1,0 +1,44 @@
+#pragma once
+#include "Balance.h"
+#include <vector>
+
+class Player;
+struct Shot {
+    Vector2 center;
+    Vector2 direction;
+};
+
+enum class Phase { Chase, Windup, Track, Locked, Recover };
+
+class Enemy {
+public:
+    virtual ~Enemy() = default;
+    virtual void update(float dt, Player& player, std::vector<Shot>& shots) = 0;
+    void takeDamage(int damage);
+
+    Vector2 center;
+    Vector2 aim{1, 0};
+    int hp = Balance::enemyHealth;
+    float flash = 0;
+    Phase phase;
+    float timer;
+    const bool ranged;
+
+protected:
+    Enemy(Vector2 spawn, bool shooter)
+        : center(spawn), phase(shooter ? Phase::Track : Phase::Chase),
+          timer(shooter ? Balance::trackTime : 0), ranged(shooter) {}
+    void face(Vector2 point);
+};
+
+class Chaser : public Enemy {
+public:
+    Chaser() : Enemy(Balance::chaserSpawn, false) {}
+    void update(float dt, Player& player, std::vector<Shot>& shots) override;
+};
+
+class Shooter : public Enemy {
+public:
+    Shooter() : Enemy(Balance::shooterSpawn, true) {}
+    void update(float dt, Player& player, std::vector<Shot>& shots) override;
+};

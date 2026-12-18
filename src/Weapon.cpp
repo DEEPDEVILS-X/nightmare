@@ -1,16 +1,9 @@
-#include "Weapon.h"
+#include "Player.h"
 #include "raymath.h"
 #include <algorithm>
 #include <cmath>
 
 using namespace Balance;
-
-void Target::takeDamage(int damage) {
-    if (hp == 0) return;
-    hp = std::max(0, hp - damage);
-    flash = hitFlash;
-    if (hp == 0) respawn = respawnTime;
-}
 
 void Weapon::tick(float dt) {
     cooldown = std::max(0.0f, cooldown - dt);
@@ -25,12 +18,12 @@ void Sword::attack(Vector2 origin, Vector2 aim, Combat& combat) {
     combat.slashLeft = slashDuration;
 
     // Only test the target centers once, at the instant of the swing.
-    for (Target& target : combat.targets) {
-        Vector2 offset = Vector2Subtract(target.center, origin);
+    for (auto& target : combat.enemies) {
+        Vector2 offset = Vector2Subtract(target->center, origin);
         float distance = Vector2Length(offset);
         if (distance <= swordRange &&
             Vector2DotProduct(aim, offset) >= distance * std::cos(swordAngle * 0.5f * DEG2RAD)) {
-            target.takeDamage(swordDamage);
+            target->takeDamage(swordDamage);
         }
     }
 }
@@ -42,20 +35,20 @@ void Bow::attack(Vector2 origin, Vector2 aim, Combat& combat) {
 }
 
 // Sweep the tip over this frame's entire path and take the nearest circle entry.
-static bool advanceArrow(Arrow& arrow, float distance, std::array<Target, 2>& targets) {
-    Target* first = nullptr;
+static bool advanceArrow(Arrow& arrow, float distance, Combat& combat) {
+    Enemy* first = nullptr;
     float nearest = distance;
-    for (Target& target : targets) {
-        if (target.hp == 0) continue;
-        Vector2 delta = Vector2Subtract(target.center, arrow.tip);
+    for (auto& target : combat.enemies) {
+        if (target->hp == 0) continue;
+        Vector2 delta = Vector2Subtract(target->center, arrow.tip);
         float along = Vector2DotProduct(delta, arrow.direction);
         float side = delta.x * arrow.direction.y - delta.y * arrow.direction.x;
-        if (std::abs(side) > targetRadius) continue;
-        float halfChord = std::sqrt(targetRadius * targetRadius - side * side);
+        if (std::abs(side) > enemyRadius) continue;
+        float halfChord = std::sqrt(enemyRadius * enemyRadius - side * side);
         if (along + halfChord < 0) continue;
         float entry = std::max(0.0f, along - halfChord);
         if (entry <= nearest) {
-            first = &target;
+            first = target.get();
             nearest = entry;
         }
     }
@@ -68,17 +61,29 @@ static bool advanceArrow(Arrow& arrow, float distance, std::array<Target, 2>& ta
            arrow.tip.y < room.y || arrow.tip.y > room.y + room.height;
 }
 
-void Combat::update(float dt) {
+void Combat::update(float dt, Player& player) {
     slashLeft = std::max(0.0f, slashLeft - dt);
-    for (Target& target : targets) {
-        target.flash = std::max(0.0f, target.flash - dt);
-        if (target.hp == 0) {
-            target.respawn -= dt;
-            if (target.respawn <= 0.00001f) target = Target{target.center};
-        }
+    for (auto& enemy : enemies) {
+        enemy->flash = std::max(0.0f, enemy->flash - dt);
     }
     for (auto it = arrows.begin(); it != arrows.end();) {
-        if (advanceArrow(*it, arrowSpeed * dt, targets)) it = arrows.erase(it);
+        if (advanceArrow(*it, arrowSpeed * dt, *this)) it = arrows.erase(it);
         else ++it;
+    }
+
+    // Hostile shots only collide with the player, never with enemies.
+    for (auto it = shots.begin(); it != shots.end();) {
+        it->center = Vector2Add(it->center, Vector2Scale(it->direction, shotSpeed * dt));
+        Vector2 p = it->center;
+        if (Vector2Distance(p, player.position()) <= radius + shotRadius) {
+            player.takeHit();
+            it = shots.erase(it);
+        } else if (p.x < room.x || p.x > room.x + room.width ||
+                   p.y < room.y || p.y > room.y + room.height) {
+            it = shots.erase(it);
+        } else ++it;
+    }
+    for (auto& enemy : enemies) {
+        if (enemy->hp > 0) enemy->update(dt, player, shots);
     }
 }
