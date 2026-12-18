@@ -2,6 +2,10 @@
 #include "raymath.h"
 #include <algorithm>
 
+void Player::attack(Combat& combat) {
+    if (!isInvincible()) weapons[active]->attack(center, aim, combat);
+}
+
 void Player::faceMouse(Vector2 mouse) {
     Vector2 offset = Vector2Subtract(mouse, center);
     if (Vector2LengthSqr(offset) > 0) aim = Vector2Normalize(offset);
@@ -17,6 +21,7 @@ void Player::move(Vector2 direction, float distance) {
 void Player::update(float dt, Vector2 movement, Vector2 mouse, bool rollPressed) {
     using namespace Balance;
     dt = std::clamp(dt, 0.0f, maxFrameTime);
+    for (auto& weapon : weapons) weapon->tick(dt);
     faceMouse(mouse);
     movement = Vector2Normalize(movement);
     if (rollPressed && cooldownLeft <= 0) {

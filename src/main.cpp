@@ -1,5 +1,6 @@
 #include "Player.h"
 #include "raymath.h"
+#include <algorithm>
 #include <cmath>
 #include <initializer_list>
 
@@ -61,29 +62,68 @@ void drawPlayer(const Player& player) {
                Vector2Add(p, Vector2Scale(aim, radius + 14)), 4, glow);
 }
 
-void drawRoom(const Player& player) {
+void drawCombat(const Combat& combat) {
+    if (combat.slashLeft > 0) {
+        float start = combat.slashAngle - swordAngle / 2;
+        float end = combat.slashAngle + swordAngle / 2;
+        DrawCircleSector(combat.slashOrigin, swordRange, start, end, 32, Fade(GOLD, 0.32f));
+        DrawCircleSectorLines(combat.slashOrigin, swordRange, start, end, 32, GOLD);
+    }
+    for (const Target& target : combat.targets) {
+        int x = int(target.center.x), y = int(target.center.y);
+        if (target.hp == 0) {
+            DrawCircleLines(x, y, targetRadius, target.flash > 0 ? GOLD : DARKGRAY);
+            DrawText(TextFormat("%.1f", target.respawn), x - 14, y - 9, 18, pearl);
+            continue;
+        }
+        Color ring = target.flash > 0 ? GOLD : Color{247, 119, 98, 255};
+        DrawCircleV(target.center, targetRadius, ring);
+        DrawCircleV(target.center, targetRadius - 5, background);
+        DrawCircleV(target.center, 10, ring);
+        DrawRectangle(x - 36, y - 36, 72, 5, DARKGRAY);
+        DrawRectangle(x - 36, y - 36, 72 * target.hp / targetHealth, 5, ring);
+        const char* hp = TextFormat("%d / %d", target.hp, targetHealth);
+        DrawText(hp, x - MeasureText(hp, 18) / 2, y - 60, 18, pearl);
+    }
+    for (const Arrow& arrow : combat.arrows) {
+        Vector2 base = Vector2Subtract(arrow.tip, Vector2Scale(arrow.direction, 10));
+        Vector2 side{-arrow.direction.y * 5, arrow.direction.x * 5};
+        DrawLineEx(Vector2Subtract(arrow.tip, Vector2Scale(arrow.direction, 27)), base, 3, pearl);
+        DrawTriangle(arrow.tip, Vector2Subtract(base, side), Vector2Add(base, side), GOLD);
+    }
+}
+
+void drawRoom(const Player& player, const Combat& combat) {
     DrawRectangleRec(room, Color{10, 32, 46, 255});
     DrawRectangleLinesEx(room, 2, teal);
+    BeginScissorMode(int(room.x), int(room.y), int(room.width), int(room.height));
+    drawCombat(combat);
     drawPlayer(player);
+    EndScissorMode();
 
     DrawText(TextFormat("HP  %d / %d", player.health(), maxHealth), 60, 24, 24, pearl);
     DrawRectangle(60, 58, 200 * player.health() / maxHealth, 6, teal);
-    centeredText("FLOOR  01", 32, 28, pearl);
+    centeredText("FLOOR  01", 17, 24, pearl);
+    centeredText(player.weaponName(), 49, 22, GOLD);
     const float cooldown = player.cooldown();
     const char* label = cooldown > 0 ? TextFormat("ROLL  %.2f s", cooldown) : "ROLL  READY";
     DrawText(label, width - 260, 24, 24, pearl);
     DrawRectangle(width - 260, 58, 200, 6, DARKGRAY);
     DrawRectangle(width - 260, 58, int(200 * (1 - cooldown / rollCooldown)), 6, teal);
-    centeredText("WASD  MOVE       MOUSE  AIM       RIGHT CLICK  ROLL       ESC  PAUSE", 682, 18, pearl);
+    centeredText("WASD  MOVE      MOUSE  AIM      LMB  ATTACK      Q  SWITCH      RMB  ROLL      ESC  PAUSE", 682, 18, pearl);
 }
 
-void updateRoom(Player& player) {
+void updateRoom(Player& player, Combat& combat) {
     Vector2 movement{};
     if (IsKeyDown(KEY_W)) movement.y -= 1;
     if (IsKeyDown(KEY_S)) movement.y += 1;
     if (IsKeyDown(KEY_A)) movement.x -= 1;
     if (IsKeyDown(KEY_D)) movement.x += 1;
-    player.update(GetFrameTime(), movement, GetMousePosition(), IsMouseButtonPressed(MOUSE_BUTTON_RIGHT));
+    const float dt = std::clamp(GetFrameTime(), 0.0f, maxFrameTime);
+    combat.update(dt);
+    player.update(dt, movement, GetMousePosition(), IsMouseButtonPressed(MOUSE_BUTTON_RIGHT));
+    if (IsKeyPressed(KEY_Q)) player.switchWeapon();
+    if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) player.attack(combat);
 }
 } // namespace
 
@@ -93,13 +133,14 @@ int main() {
     SetTargetFPS(targetFPS);
     Screen screen = Screen::Title;
     Player player;
+    Combat combat;
     while (!WindowShouldClose()) {
         if (screen == Screen::Title) {
             if (IsKeyPressed(KEY_ENTER)) screen = Screen::Room;
         } else if (IsKeyPressed(KEY_ESCAPE)) {
             screen = screen == Screen::Room ? Screen::Paused : Screen::Room;
         } else if (screen == Screen::Room) {
-            updateRoom(player);
+            updateRoom(player, combat);
         }
 
         BeginDrawing();
@@ -109,7 +150,7 @@ int main() {
             centeredText("NIGHTMARE", 422, fontSize, pearl);
             centeredText("PRESS ENTER", 548, 24, teal);
         } else {
-            drawRoom(player);
+            drawRoom(player, combat);
             if (screen == Screen::Paused) {
                 DrawRectangleRec(room, Fade(background, 0.8f));
                 centeredText("PAUSED", 320, 48, pearl);
