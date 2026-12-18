@@ -1,0 +1,10 @@
+cmake_minimum_required(VERSION 3.15)
+project(nightmare LANGUAGES C CXX)
+
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build static raylib" FORCE)
+set(BUILD_EXAMPLES OFF CACHE BOOL "Skip raylib examples" FORCE)
+add_subdirectory(third_party/raylib)
+
+add_executable(nightmare src/main.cpp)
+set_target_properties(nightmare PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+target_link_libraries(nightmare PRIVATE raylib)
