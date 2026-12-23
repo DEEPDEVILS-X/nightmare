@@ -1,4 +1,5 @@
 #include "Room.h"
+#include "PixelArt.h"
 #include "raymath.h"
 #include <algorithm>
 #include <cmath>
@@ -6,11 +7,30 @@
 
 namespace {
 using namespace Balance;
+using namespace Art;
 constexpr int eyeY = 290;
 constexpr int fontSize = 72;
 constexpr Color background{5, 13, 26, 255};
-constexpr Color pearl{198, 244, 235, 255};
-constexpr Color teal{33, 184, 175, 255};
+constexpr Color pearl = bone;
+constexpr Color teal{62, 212, 193, 255};
+
+// Presentation only. Read the result of the frame without changing room state.
+struct Visuals {
+    float hurt = 0;
+    float open = 1;
+    float time = 0;
+    int look() const { return int(4 * std::sin(time * 1.7f)); }
+    void update(const Room& game, int oldHp, float dt) {
+        if (game.screen == Screen::Paused) return;
+        time += dt;
+        hurt = std::max(0.f, hurt - dt);
+        if (game.screen == Screen::Battle && game.player.health() < oldHp) hurt = hitFlash;
+        bool closing = game.screen == Screen::Reward || game.screen == Screen::Cleared ||
+                       game.screen == Screen::Victory;
+        open = closing ? std::max(0.f, open - dt * 2.5f) : 1.f;
+    }
+};
+Visuals visuals;
 
 // 1 means fully open, 0 means closed.
 float eyeOpenness(double seconds) {
@@ -21,160 +41,194 @@ float eyeOpenness(double seconds) {
 
 void drawEye(float openness) {
     constexpr int x = width / 2;
-    constexpr int radius = 112;
-    DrawCircleGradient(x, eyeY, 260, Color{10, 65, 78, 255}, background);
+    DrawCircleGradient(x, eyeY, 340, Color{10, 65, 78, 255}, background);
     for (int side : {-1, 1}) {
-        DrawLine(x + side * 136, eyeY, x + side * 266, eyeY, teal);
-        DrawPoly({float(x + side * 280), float(eyeY)}, 4, 6, 0, pearl);
-    }
-
-    // Clip the iris and pupil to the eyelids, one pixel-art column at a time.
-    for (int dx = -radius; dx <= radius; dx += 4) {
-        const float t = float(dx) / radius;
-        const int lid = int(14 * (1 - t * t) * openness) * 4;
-        DrawRectangle(x + dx - 2, eyeY - lid - 2, 4, 2 * lid + 4, teal);
-        if (lid == 0) continue;
-        DrawRectangle(x + dx - 2, eyeY - lid, 4, 2 * lid, pearl);
-        if (std::abs(dx) < 44) {
-            const int iris = int(std::sqrt(44 * 44 - dx * dx));
-            const int visible = (iris < lid) ? iris : lid;
-            DrawRectangle(x + dx - 2, eyeY - visible, 4, 2 * visible, teal);
-            if (std::abs(dx) <= 8) {
-                DrawRectangle(x + dx - 2, eyeY - visible, 4, 2 * visible, background);
+        // Stepped silhouettes of drowned columns and curling fronds.
+        for (int n=0; n<4; ++n) {
+            int cx=x+side*(350+82*n);
+            int top=360-80*n+(n%2)*50;
+            for (int y=top; y<height; y+=50) {
+                DrawRectangle(cx-27,y,54,47,deep);
+                DrawRectangle(cx-21,y,4,47,Color{16,35,51,255});
+            }
+            DrawRectangle(cx-36,top-6,72,16,stone);
+            for (int i=0;i<12;++i)
+                DrawRectangle(cx-33+i*6,top-12-(i%5)*6,6,12+(i%5)*6,deep);
+        }
+        for (int n=0;n<6;++n) {
+            int length=34+n*10;
+            for (int i=0;i<length;++i) {
+                int bend=int(8*std::sin(i*0.13+n)*i/length);
+                int tx=x+side*(308+54*n+bend*6);
+                int thick=6*(1+(length-i)/9);
+                DrawRectangle(tx-thick/2,height-6*(i+1),thick,6,ink);
+                if (i%4==0) DrawRectangle(tx-thick/2, height-6*(i+1),6,6,stone);
             }
         }
+        for (int i=0;i<12;++i) {
+            int d=132+i*14;
+            DrawRectangle(x+side*d-4,eyeY-2,8,4,teal);
+            int rise=(12-i)*6;
+            DrawRectangle(x+side*d-5,eyeY-rise,10,4,stone);
+            DrawRectangle(x+side*d-5,eyeY+rise,10,4,stone);
+        }
+        DrawPoly({float(x+side*306),float(eyeY)},4,10,0,bone);
     }
+    for (int i=-6;i<=6;++i) {
+        int h=18+(6-std::abs(i))*6;
+        int y=eyeY-66+std::abs(i)*5;
+        DrawRectangle(x+i*16-2,y-h,4,h,teal);
+        DrawPoly({float(x+i*16),float(y-h)},4,5,0,mint);
+    }
+    eye(x,eyeY,9,openness,visuals.look(),1,teal,bone);
 }
 void centeredText(const char* text, int y, int size, Color color) {
     DrawText(text, (width - MeasureText(text, size)) / 2, y, size, color);
 }
 
 void drawPlayer(const Player& player) {
-    const Vector2 p = player.position();
-    const Vector2 aim = player.facing();
-    const Color glow = player.rolling() ? GOLD : player.isInvincible() ? WHITE : teal;
-    if (player.isInvincible()) DrawCircleLinesV(p, radius + 6, glow);
-    DrawCircleV(p, radius, glow);
-    DrawCircleV(p, radius - 3, background);
-    DrawEllipse(int(p.x), int(p.y), 11, 7, pearl);
-    DrawCircleV(Vector2Add(p, Vector2Scale(aim, 4)), 4, background);
-    DrawLineEx(Vector2Add(p, Vector2Scale(aim, radius)),
-               Vector2Add(p, Vector2Scale(aim, radius + 14)), 4, glow);
+    Vector2 p = player.position();
+    Vector2 aim = player.facing();
+    DrawPoly(p, 12, radius+4, 0, ink);
+    if (player.isInvincible())
+        DrawRing(p, radius+5, radius+8, 0, 360, 32, player.rolling() ? mint : WHITE);
+    sprite(p, diver, mint, Color{129,176,181,255}, visuals.hurt > 0);
+    Vector2 tip = Vector2Add(p, Vector2Scale(aim, 36));
+    Vector2 base = Vector2Add(p, Vector2Scale(aim, 23));
+    Vector2 normal{-aim.y*7, aim.x*7};
+    DrawTriangle(tip, Vector2Subtract(base,normal), Vector2Add(base,normal), mint);
 }
 
 void drawBoss(const Boss& boss) {
     using State = Boss::State;
     Vector2 p = boss.center;
-    const Color coral{255, 78, 94, 255};
     bool resting = boss.state == State::AfterDash || boss.state == State::AfterBurst;
-    Color rim = boss.flash > 0 ? GOLD : resting ? teal : coral;
+    Color rim = boss.flash > 0 ? WHITE : resting ? teal : fire;
     float pupil = 1;
     if (boss.state == State::WarnDash) {
-        float progress = 1 - boss.timer / dashWarning;
         float danger = bossRadius + radius;
         Vector2 side{-boss.aim.y * danger, boss.aim.x * danger};
-        DrawLineEx(p, boss.destination, danger * 2, Fade(coral, 0.16f + progress * 0.25f));
+        float angle = std::atan2(boss.aim.y,boss.aim.x)*RAD2DEG;
         for (float sign : {-1.f, 1.f}) {
             Vector2 edge = Vector2Scale(side, sign);
-            DrawLineEx(Vector2Add(p, edge), Vector2Add(boss.destination, edge), 2, coral);
+            DrawLineEx(Vector2Add(p, edge), Vector2Add(boss.destination, edge), 4, fire);
         }
-        DrawCircleV(boss.destination, danger, Fade(coral, 0.2f));
-        for (float d = 70; d < Vector2Distance(p, boss.destination); d += 76) {
-            Vector2 tip = Vector2Add(p, Vector2Scale(boss.aim, d));
-            Vector2 base = Vector2Subtract(tip, Vector2Scale(boss.aim, 15));
-            for (float sign : {-1.f, 1.f})
-                DrawLineEx(tip, Vector2Add(base, Vector2Scale(side, sign * 0.2f)), 3, coral);
+        DrawRing(boss.destination,danger-2,danger+2,angle-90,angle+90,32,fire);
+        DrawRing(p,danger-2,danger+2,angle+90,angle+270,32,fire);
+        for (float d = 70; d < Vector2Distance(p,boss.destination); d += 80) {
+            Vector2 tip = Vector2Add(p,Vector2Scale(boss.aim,d));
+            Vector2 base = Vector2Subtract(tip,Vector2Scale(boss.aim,16));
+            for (float sign : {-1.f,1.f})
+                DrawLineEx(tip,Vector2Add(base,Vector2Scale(side,sign*0.23f)),4,ember);
         }
     } else if (boss.state == State::WarnBurst) {
         pupil = 0.2f + 0.8f * boss.timer / burstWarning;
         for (int i = 0; i < burstCount; ++i) {
             Vector2 dir = Boss::burstDirection(i);
-            DrawLineEx(p, Vector2Add(p, Vector2Scale(dir, 190)), 2, Fade(ORANGE, 0.8f));
-            DrawCircleLinesV(Vector2Add(p, Vector2Scale(dir, 84)), shotRadius, ORANGE);
+            DrawLineEx(p,Vector2Add(p,Vector2Scale(dir,190)),3,ember);
+            for (float d : {84.f, 152.f}) {
+                Vector2 mark = Vector2Add(p,Vector2Scale(dir,d));
+                DrawCircleV(mark,shotRadius+3,ink);
+                DrawRing(mark,shotRadius-1,shotRadius+2,0,360,16,fire);
+            }
         }
     }
-
-    DrawCircleV(p, bossRadius, background);
-    DrawCircleLinesV(p, bossRadius, rim);
-    DrawCircleLinesV(p, bossRadius - 4, rim);
-    for (int i = 0; i < 12; ++i) {
-        Vector2 ray = Vector2Rotate({1, 0}, i * PI / 6);
-        DrawPoly(Vector2Add(p, Vector2Scale(ray, bossRadius - 2)), 4, 5, 0, rim);
+    bool charging = boss.state == State::Dash;
+    DrawPoly(p,16,bossRadius+3,0,ink);
+    DrawPoly(p,16,bossRadius,0,rim);
+    if (!charging && boss.flash <= 0) DrawPoly(p,16,bossRadius-5,0,deep);
+    for (int i=0;i<12;i++) {
+        Vector2 dir = Vector2Rotate({1,0}, i*PI/6);
+        Vector2 jewel = Vector2Add(p,Vector2Scale(dir,bossRadius));
+        DrawPoly(jewel,4,8,0,ink);
+        DrawPoly(jewel,4,5,0,resting ? mint : ember);
     }
-    int x = int(p.x), y = int(p.y);
-    DrawEllipse(x, y, 35, 22, rim);
-    DrawEllipse(x, y, 32, 19, pearl);
-    Vector2 iris = Vector2Add(p, Vector2Scale(boss.aim, 7));
-    DrawCircleV(iris, 15, rim);
-    DrawEllipse(int(iris.x), int(iris.y), 7 * pupil, 14 * pupil, background);
-    DrawCircleV(Vector2Add(iris, {-5, -6}), 3, WHITE);
+    eye(int(p.x),int(p.y),3,1,int(3*boss.aim.x),pupil,charging ? fire : rim,bone);
+}
+
+void drawWarning(const Enemy& enemy) {
+    Vector2 p = enemy.center;
+    bool strike = !enemy.ranged && enemy.phase == Phase::Recover && enemy.timer > meleeRecovery - 0.10f;
+    if (enemy.phase == Phase::Windup || strike) {
+        float angle = std::atan2(enemy.aim.y,enemy.aim.x)*RAD2DEG;
+        float start = angle-meleeAngle/2, end = angle+meleeAngle/2;
+        if (strike) DrawCircleSector(p,meleeRange,start,end,32,Fade(fire,0.82f));
+        DrawRing(p,meleeRange-4,meleeRange,start,end,32,fire);
+        for (float a : {start,end})
+            DrawLineEx(p,Vector2Add(p,Vector2Rotate({meleeRange,0},a*DEG2RAD)),3,ember);
+    }
+    if (enemy.phase == Phase::Track || enemy.phase == Phase::Locked) {
+        bool locked = enemy.phase == Phase::Locked;
+        Vector2 offset{-enemy.aim.y*shotRadius,enemy.aim.x*shotRadius};
+        for (float sign : {-1.f,1.f}) {
+            Vector2 edge = Vector2Add(p,Vector2Scale(offset,sign));
+            if (locked) DrawLineEx(edge,Vector2Add(edge,Vector2Scale(enemy.aim,width+height)),3,fire);
+            else for (int d=24;d<width+height;d+=30)
+                DrawLineEx(Vector2Add(edge,Vector2Scale(enemy.aim,float(d))),
+                           Vector2Add(edge,Vector2Scale(enemy.aim,float(d+15))),2,ember);
+        }
+    }
 }
 
 void drawCombat(const Combat& combat) {
     if (combat.slashLeft > 0) {
         float start = combat.slashAngle - swordAngle / 2;
         float end = combat.slashAngle + swordAngle / 2;
-        DrawCircleSector(combat.slashOrigin, combat.slashRadius, start, end, 32, Fade(GOLD, 0.32f));
-        DrawCircleSectorLines(combat.slashOrigin, combat.slashRadius, start, end, 32, GOLD);
+        DrawCircleSector(combat.slashOrigin,combat.slashRadius,start,end,32,Fade(mint,0.46f));
+        DrawRing(combat.slashOrigin,combat.slashRadius-5,combat.slashRadius,start,end,32,mint);
     }
+    for (const auto& enemy : combat.enemies) drawWarning(*enemy);
     for (const auto& enemy : combat.enemies) {
-        if (enemy->hp == 0) continue;
         if (const auto* boss = dynamic_cast<const Boss*>(enemy.get())) {
             drawBoss(*boss);
             continue;
         }
         Vector2 p = enemy->center;
-        float angle = std::atan2(enemy->aim.y, enemy->aim.x) * RAD2DEG;
-        if (enemy->phase == Phase::Windup) {
-            float start = angle - meleeAngle / 2;
-            float end = angle + meleeAngle / 2;
-            DrawCircleSector(p, meleeRange, start, end, 32, Fade(RED, 0.38f));
-            DrawCircleSectorLines(p, meleeRange, start, end, 32, RED);
-        }
-        if (enemy->phase == Phase::Track || enemy->phase == Phase::Locked) {
-            bool locked = enemy->phase == Phase::Locked;
-            Vector2 end = Vector2Add(p, Vector2Scale(enemy->aim, width + height));
-            DrawLineEx(p, end, locked ? 4 : 1, locked ? RED : ORANGE);
-        }
-        Color color = enemy->ranged ? VIOLET : Color{247, 119, 98, 255};
-        if (enemy->flash > 0) color = GOLD;
-        DrawPoly(p, enemy->ranged ? 4 : 6, enemyRadius, angle, color);
-        DrawCircleV(p, 13, background);
-        DrawCircleV(Vector2Add(p, Vector2Scale(enemy->aim, 7)), 5, color);
-        int x = int(p.x), y = int(p.y) - 36;
-        if (y < room.y + 20) y = int(p.y) + 52;
-        DrawRectangle(x - 36, y, 72, 5, DARKGRAY);
-        DrawRectangle(x - 36, y, 72 * enemy->hp / enemyHealth, 5, color);
-        const char* hp = TextFormat("%d / %d", enemy->hp, enemyHealth);
-        DrawText(hp, x - MeasureText(hp, 16) / 2, y - 19, 16, pearl);
+        Color color = enemy->ranged ? Color{207,153,255,255} : Color{250,114,88,255};
+        sprite(p,enemy->ranged ? bell : jaws,color,enemy->ranged ? Color{110,72,161,255} : Color{155,52,67,255},enemy->flash>0);
+        int x = std::clamp(int(p.x),int(room.x)+36,int(room.x+room.width)-36);
+        int y = int(p.y)-33;
+        if (y < room.y+22) y = int(p.y)+47;
+        DrawRectangle(x-35,y-2,70,9,ink);
+        DrawRectangle(x-33,y,66*enemy->hp/enemyHealth,5,color);
+        const char* hp = TextFormat("%d",enemy->hp);
+        int half = MeasureText(hp,16)/2;
+        DrawRectangle(x-half-4,y-20,half*2+8,18,ink);
+        DrawText(hp,x-half,y-18,16,bone);
     }
     for (const Arrow& arrow : combat.arrows) {
-        Vector2 base = Vector2Subtract(arrow.tip, Vector2Scale(arrow.direction, 10));
-        Vector2 side{-arrow.direction.y * 5, arrow.direction.x * 5};
-        DrawLineEx(Vector2Subtract(arrow.tip, Vector2Scale(arrow.direction, 27)), base, 3, pearl);
-        DrawTriangle(arrow.tip, Vector2Subtract(base, side), Vector2Add(base, side), GOLD);
+        Vector2 base = Vector2Subtract(arrow.tip,Vector2Scale(arrow.direction,12));
+        Vector2 side{-arrow.direction.y*6,arrow.direction.x*6};
+        DrawLineEx(Vector2Subtract(arrow.tip,Vector2Scale(arrow.direction,30)),base,4,mint);
+        DrawTriangle(arrow.tip,Vector2Subtract(base,side),Vector2Add(base,side),mint);
     }
     for (const Shot& shot : combat.shots) {
-        DrawCircleV(shot.center, shotRadius + 4, Fade(RED, 0.35f));
-        DrawCircleV(shot.center, shotRadius, RED);
-        DrawCircleV(shot.center, 3, WHITE);
+        DrawPoly(shot.center,8,shotRadius+4,0,ink);
+        DrawPoly(shot.center,8,shotRadius+1,0,fire);
+        DrawRectangle(int(shot.center.x)-4,int(shot.center.y)-4,8,8,ember);
+        DrawRectangle(int(shot.center.x)-2,int(shot.center.y)-2,4,4,bone);
     }
 }
 
 void drawRoom(const Room& game) {
     const Player& player = game.player;
-    DrawRectangleRec(room, Color{10, 32, 46, 255});
-    DrawRectangleLinesEx(room, 2, teal);
     BeginScissorMode(int(room.x), int(room.y), int(room.width), int(room.height));
+    bricks();
     drawCombat(game.combat);
     drawPlayer(player);
     EndScissorMode();
+    frame();
 
     const RunStats& stats = player.attributes();
     DrawText(TextFormat("HP  %d / %d", player.health(), stats.maxHp), 60, 24, 24, pearl);
     DrawRectangle(60, 58, 200 * player.health() / stats.maxHp, 6, teal);
-    centeredText(TextFormat("FLOOR  %d / %d", game.floorNumber, Room::floorCount), 17, 24, pearl);
-    centeredText(player.weaponName(), 49, 22, GOLD);
+    DrawText(TextFormat("FLOOR  %d / %d",game.floorNumber,Room::floorCount),396,33,24,bone);
+    DrawText(player.weaponName(),740,33,26,mint);
+    for (int side : {-1,1}) {
+        DrawRectangle(634+side*55,40,12,50,stone);
+        for (int i=0;i<6;++i) DrawRectangle(634+side*(55-i*10),36-i*6,12,10,stone);
+    }
+    eye(640,54,3,visuals.open,visuals.look(),1,teal,bone);
     const float cooldown = player.cooldown();
     const char* label = cooldown > 0 ? TextFormat("ROLL  %.2f s", cooldown) : "ROLL  READY";
     DrawText(label, width - 260, 24, 24, pearl);
@@ -235,7 +289,7 @@ void drawRewards(const Room& game) {
 }
 
 void drawOverlay(const Room& game) {
-    DrawRectangleRec(room, Fade(background, 0.86f));
+    DrawRectangleRec(room, Fade(background, 0.97f));
     if (game.screen == Screen::Paused) {
         centeredText("PAUSED", 320, 48, pearl);
         centeredText("ESC  TO RESUME", 390, 22, teal);
@@ -247,18 +301,7 @@ void drawOverlay(const Room& game) {
         centeredText(upgradeLabel(chosen), 153, 30, GOLD);
         centeredText(resultText(chosen, game.player.attributes()), 202, 24, pearl);
         drawStats(game.player.attributes());
-        const int x = width / 2;
-        DrawCircleGradient(x, 370, 150, Fade(teal, 0.45f), Fade(teal, 0));
-        DrawCircle(x, 330, 60, teal);
-        DrawRectangle(x - 60, 330, 120, 124, teal);
-        DrawCircle(x, 330, 53, background);
-        DrawRectangle(x - 53, 330, 106, 124, background);
-        DrawEllipse(x, 331, 26, 12, pearl);
-        DrawEllipse(x, 331, 4, 11, background);
-        for (int i = 0; i < 5; ++i) {
-            int half = 16 + i * 10;
-            DrawRectangle(x - half, 387 + i * 16, half * 2, 4, teal);
-        }
+        gate(visuals.open, visuals.look());
         centeredText(TextFormat("[ E ]   ENTER FLOOR %d", game.floorNumber + 1), 510, 26, GOLD);
     } else {
         bool lost = game.screen == Screen::Defeat;
@@ -308,7 +351,9 @@ int main() {
     SetTargetFPS(targetFPS);
     Room game;
     while (!WindowShouldClose()) {
+        int oldHp = game.player.health();
         handleInput(game);
+        visuals.update(game,oldHp,std::min(GetFrameTime(),maxFrameTime));
 
         BeginDrawing();
         ClearBackground(background);
