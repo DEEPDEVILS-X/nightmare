@@ -33,12 +33,12 @@ protected:
 
 class Chaser : public Enemy {
 public:
-    Chaser() : Enemy(Balance::chaserSpawn, false) {}
+    explicit Chaser(Vector2 spawn) : Enemy(spawn, false) {}
     void update(float dt, Player& player, std::vector<Shot>& shots) override;
 };
 
 class Shooter : public Enemy {
 public:
-    Shooter() : Enemy(Balance::shooterSpawn, true) {}
+    explicit Shooter(Vector2 spawn) : Enemy(spawn, true) {}
     void update(float dt, Player& player, std::vector<Shot>& shots) override;
 };

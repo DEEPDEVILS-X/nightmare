@@ -9,8 +9,7 @@ struct Arrow {
 };
 
 struct Combat {
-    std::array<std::unique_ptr<Enemy>, 2> enemies{
-        std::make_unique<Chaser>(), std::make_unique<Shooter>()};
+    std::vector<std::unique_ptr<Enemy>> enemies;
     std::vector<Shot> shots;
     std::vector<Arrow> arrows;
     Vector2 slashOrigin{};

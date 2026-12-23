@@ -16,12 +16,13 @@ public:
     bool rolling() const { return rollLeft > 0; }
     bool isInvincible() const { return rolling() || protection > 0; }
     void takeHit();
+    void enterFloor();
 
 private:
     std::array<std::unique_ptr<Weapon>, 2> weapons{
         std::make_unique<Sword>(), std::make_unique<Bow>()};
     int active = 0;
-    Vector2 center{Balance::width / 2.0f, Balance::room.y + Balance::room.height / 2};
+    Vector2 center = Balance::playerSpawn;
     Vector2 aim{1, 0};
     Vector2 rollDirection{};
     int hp = Balance::maxHealth;

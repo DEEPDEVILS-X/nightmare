@@ -2,6 +2,15 @@
 #include "raymath.h"
 #include <algorithm>
 
+void Player::enterFloor() {
+    center = Balance::playerSpawn;
+    aim = {1, 0};
+    rollDirection = {};
+    rollLeft = 0;
+    cooldownLeft = 0;
+    protection = Balance::entryProtection;
+}
+
 void Player::attack(Combat& combat) {
     if (!rolling() && hp > 0) weapons[active]->attack(center, aim, combat);
 }

@@ -18,7 +18,9 @@ if ($LASTEXITCODE -eq 0) {
 
 红色追击兵停下后，离开红色扇形即可躲避近战。紫色射手的橙线会跟踪你，变成红线后方向锁定，此时横移可躲开红弹。每次受伤扣 10 点生命，白圈表示 0.5 秒受伤保护，期间可以反击。
 
-消灭两名敌人后显示 ROOM CLEARED，生命归零显示 DEFEAT。两种结算界面都可以按 Enter 满血重开本房间。
+前四层清场后战斗冻结，出现眼睛拱门。按一次 E 进入下一层，保留剩余生命、当前武器和武器冷却，回到房间中央并获得 0.75 秒保护。每层的追击兵和射手数量可在 `src/Balance.h` 的 `floors` 表中修改，每名敌人需要一个独立出生点。
+
+第 5 层消灭最后一名追击兵后显示 VICTORY。生命归零显示 DEFEAT。两种结算界面均显示到达层数和累计击杀，按 Enter 从第 1 层满血重开。
 
 Release 版可在配置成功后用 `& $cmake --build build --config Release --target nightmare` 构建，产物为 `build/Release/nightmare.exe`。
 

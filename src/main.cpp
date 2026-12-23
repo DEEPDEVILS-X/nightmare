@@ -109,28 +109,63 @@ void drawCombat(const Combat& combat) {
     }
 }
 
-void drawRoom(const Player& player, const Combat& combat) {
+void drawRoom(const Room& game) {
+    const Player& player = game.player;
     DrawRectangleRec(room, Color{10, 32, 46, 255});
     DrawRectangleLinesEx(room, 2, teal);
     BeginScissorMode(int(room.x), int(room.y), int(room.width), int(room.height));
-    drawCombat(combat);
+    drawCombat(game.combat);
     drawPlayer(player);
     EndScissorMode();
 
     DrawText(TextFormat("HP  %d / %d", player.health(), maxHealth), 60, 24, 24, pearl);
     DrawRectangle(60, 58, 200 * player.health() / maxHealth, 6, teal);
-    centeredText("FLOOR  01", 17, 24, pearl);
+    centeredText(TextFormat("FLOOR  %d / %d", game.floorNumber, Room::floorCount), 17, 24, pearl);
     centeredText(player.weaponName(), 49, 22, GOLD);
     const float cooldown = player.cooldown();
     const char* label = cooldown > 0 ? TextFormat("ROLL  %.2f s", cooldown) : "ROLL  READY";
     DrawText(label, width - 260, 24, 24, pearl);
     DrawRectangle(width - 260, 58, 200, 6, DARKGRAY);
     DrawRectangle(width - 260, 58, int(200 * (1 - cooldown / rollCooldown)), 6, teal);
-    centeredText("WASD  MOVE      MOUSE  AIM      LMB  ATTACK      Q  SWITCH      RMB  ROLL      ESC  PAUSE", 682, 18, pearl);
+    if (game.screen == Screen::Battle)
+        centeredText("WASD  MOVE      MOUSE  AIM      LMB  ATTACK      Q  SWITCH      RMB  ROLL      ESC  PAUSE", 682, 18, pearl);
+}
+
+void drawOverlay(const Room& game) {
+    DrawRectangleRec(room, Fade(background, 0.86f));
+    if (game.screen == Screen::Paused) {
+        centeredText("PAUSED", 320, 48, pearl);
+        centeredText("ESC  TO RESUME", 390, 22, teal);
+    } else if (game.screen == Screen::Cleared) {
+        centeredText("FLOOR CLEARED", 190, 36, pearl);
+        const int x = width / 2;
+        DrawCircleGradient(x, 370, 150, Fade(teal, 0.45f), Fade(teal, 0));
+        DrawCircle(x, 330, 60, teal);
+        DrawRectangle(x - 60, 330, 120, 124, teal);
+        DrawCircle(x, 330, 53, background);
+        DrawRectangle(x - 53, 330, 106, 124, background);
+        DrawEllipse(x, 331, 26, 12, pearl);
+        DrawEllipse(x, 331, 4, 11, background);
+        for (int i = 0; i < 5; ++i) {
+            int half = 16 + i * 10;
+            DrawRectangle(x - half, 387 + i * 16, half * 2, 4, teal);
+        }
+        centeredText(TextFormat("[ E ]   ENTER FLOOR %d", game.floorNumber + 1), 510, 26, GOLD);
+    } else {
+        bool lost = game.screen == Screen::Defeat;
+        centeredText(lost ? "DEFEAT" : "VICTORY", 275, 52, lost ? RED : GOLD);
+        centeredText(TextFormat("FLOOR  %d / %d      KILLS  %d", game.floorNumber, Room::floorCount, game.kills),
+                     362, 26, pearl);
+        centeredText("ENTER  TO RESTART", 436, 22, teal);
+    }
 }
 
 void handleInput(Room& game) {
-    if (game.screen == Screen::Title || game.screen == Screen::Defeat || game.screen == Screen::Cleared) {
+    if (game.screen == Screen::Cleared) {
+        if (IsKeyPressed(KEY_E)) game.nextFloor();
+        return;
+    }
+    if (game.screen == Screen::Title || game.screen == Screen::Defeat || game.screen == Screen::Victory) {
         if (IsKeyPressed(KEY_ENTER)) game.start();
         return;
     }
@@ -163,14 +198,8 @@ int main() {
             centeredText("NIGHTMARE", 422, fontSize, pearl);
             centeredText("PRESS ENTER", 548, 24, teal);
         } else {
-            drawRoom(game.player, game.combat);
-            if (game.screen != Screen::Battle) {
-                DrawRectangleRec(room, Fade(background, 0.8f));
-                bool paused = game.screen == Screen::Paused;
-                bool lost = game.screen == Screen::Defeat;
-                centeredText(paused ? "PAUSED" : lost ? "DEFEAT" : "ROOM CLEARED", 320, 48, lost ? RED : pearl);
-                centeredText(paused ? "ESC  TO RESUME" : "ENTER  TO RESTART", 390, 22, teal);
-            }
+            drawRoom(game);
+            if (game.screen != Screen::Battle) drawOverlay(game);
         }
         EndDrawing();
     }

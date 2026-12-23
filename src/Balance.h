@@ -1,5 +1,6 @@
 #pragma once
 #include "raylib.h"
+#include <array>
 
 namespace Balance {
 constexpr int width = 1280;
@@ -15,8 +16,31 @@ constexpr float rollDuration = 0.18f;
 constexpr float rollCooldown = 1.2f;
 constexpr int enemyHealth = 90;
 constexpr float enemyRadius = 23;
-constexpr Vector2 chaserSpawn{210, 220};
-constexpr Vector2 shooterSpawn{1070, 515};
+constexpr Vector2 playerSpawn{room.x + room.width / 2, room.y + room.height / 2};
+constexpr float entryProtection = 0.75f;
+struct Floor {
+    int chasers;
+    int shooters;
+};
+constexpr std::array<Floor, 5> floors{{
+    {1, 0},
+    {1, 1},
+    {2, 1},
+    {2, 2},
+    {1, 0}
+}};
+constexpr std::array<Vector2, 4> spawnPoints{{
+    {210, 220}, {1070, 515}, {1070, 220}, {210, 515}
+}};
+constexpr bool validFloors() {
+    for (Floor floor : floors) {
+        int count = floor.chasers + floor.shooters;
+        if (floor.chasers < 0 || floor.shooters < 0 || count == 0 ||
+            count > static_cast<int>(spawnPoints.size())) return false;
+    }
+    return true;
+}
+static_assert(validFloors(), "Each floor needs one spawn point per enemy");
 constexpr int enemyDamage = 10;
 constexpr float hurtProtection = 0.5f;
 constexpr float chaseSpeed = 115;
