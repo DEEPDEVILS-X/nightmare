@@ -24,7 +24,9 @@ if ($LASTEXITCODE -eq 0) {
 
 楼层与强化数值见 `src/Balance.h`。调试时可将 `Room game;` 改为 `Room game{123};`，在同一构建环境下复现抽取顺序。
 
-第 5 层消灭最后一名追击兵后显示 VICTORY。生命归零显示 DEFEAT。两种结算界面均显示到达层数和累计击杀，按 Enter 从第 1 层满血重开。
+第 5 层的眼形守塔者有 360 点生命，每次命中造成 15 点伤害。红色长条锁定后有 0.8 秒可以横移，随后守塔者冲到墙边。瞳孔收缩时观察橙色射线，0.7 秒后会沿这些方向发射 8 枚慢弹。青色外圈表示守塔者正在停顿，约 1.2 秒后开始下一招。注意躲开仍在飞行的弹丸。
+
+击败守塔者直接显示 VICTORY，生命归零显示 DEFEAT。两种结算界面均显示到达层数和累计击杀，按 Enter 从第 1 层满血重开，按 T 返回标题。仅 Debug 版标题页可以用 F5 直接挑战守塔者，初始没有强化。
 
 Release 版可在配置成功后用 `& $cmake --build build --config Release --target nightmare` 构建，产物为 `build/Release/nightmare.exe`。
 

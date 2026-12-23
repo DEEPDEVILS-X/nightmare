@@ -15,9 +15,9 @@ void Player::attack(Combat& combat) {
     if (!rolling() && stats.hp > 0) weapons[active]->attack(center, aim, combat, stats);
 }
 
-void Player::takeHit() {
+void Player::takeHit(int damage) {
     if (isInvincible() || stats.hp == 0) return;
-    stats.hp = std::max(0, stats.hp - Balance::enemyDamage);
+    stats.hp = std::max(0, stats.hp - damage);
     protection = Balance::hurtProtection;
 }
 

@@ -17,7 +17,7 @@ public:
     float cooldown() const { return cooldownLeft; }
     bool rolling() const { return rollLeft > 0; }
     bool isInvincible() const { return rolling() || protection > 0; }
-    void takeHit();
+    void takeHit(int damage = Balance::enemyDamage);
     void enterFloor();
 
 private:

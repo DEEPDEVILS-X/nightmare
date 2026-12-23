@@ -21,13 +21,14 @@ constexpr float entryProtection = 0.75f;
 struct Floor {
     int chasers;
     int shooters;
+    bool boss = false;
 };
 constexpr std::array<Floor, 5> floors{{
     {1, 0},
     {1, 1},
     {2, 1},
     {2, 2},
-    {1, 0}
+    {0, 0, true}
 }};
 constexpr std::array<Vector2, 4> spawnPoints{{
     {210, 220}, {1070, 515}, {1070, 220}, {210, 515}
@@ -35,6 +36,10 @@ constexpr std::array<Vector2, 4> spawnPoints{{
 constexpr bool validFloors() {
     for (Floor floor : floors) {
         int count = floor.chasers + floor.shooters;
+        if (floor.boss) {
+            if (count != 0) return false;
+            continue;
+        }
         if (floor.chasers < 0 || floor.shooters < 0 || count == 0 ||
             count > static_cast<int>(spawnPoints.size())) return false;
     }
@@ -42,6 +47,16 @@ constexpr bool validFloors() {
 }
 static_assert(validFloors(), "Each floor needs one spawn point per enemy");
 constexpr int enemyDamage = 10;
+constexpr Vector2 bossSpawn{1000, 376};
+constexpr float bossRadius = 42;
+constexpr int bossHealth = 360;
+constexpr int bossDamage = 15;
+constexpr float dashWarning = 0.8f;
+constexpr float dashSpeed = 740;
+constexpr float burstWarning = 0.7f;
+constexpr int burstCount = 8;
+constexpr float burstSpeed = 160;
+constexpr float bossRecovery = 1.2f;
 constexpr float hurtProtection = 0.5f;
 constexpr float chaseSpeed = 115;
 constexpr float stopDistance = 60;

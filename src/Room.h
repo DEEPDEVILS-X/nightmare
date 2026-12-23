@@ -25,6 +25,21 @@ struct Room {
         loadFloor();
     }
 
+#ifndef NDEBUG
+    void testBoss() {
+        player = Player{};
+        selected = -1;
+        floorNumber = floorCount;
+        kills = 0;
+        loadFloor();
+    }
+#endif
+
+    void returnToTitle() {
+        combat = Combat{};
+        screen = Screen::Title;
+    }
+
     void choose(int index) {
         if (screen != Screen::Reward || index < 0 || index >= static_cast<int>(offers.size())) return;
         selected = index;
@@ -63,6 +78,7 @@ struct Room {
             if (floorNumber == floorCount) screen = Screen::Victory;
             else offerRewards();
         }
+        if (screen == Screen::Victory || screen == Screen::Defeat) combat = Combat{};
     }
 
 private:
@@ -80,6 +96,7 @@ private:
     void loadFloor() {
         combat = Combat{};
         const auto floor = Balance::floors[floorNumber - 1];
+        if (floor.boss) combat.enemies.push_back(std::make_unique<Boss>(player.position()));
         for (int i = 0; i < floor.chasers; ++i)
             combat.enemies.push_back(std::make_unique<Chaser>(Balance::spawnPoints[i]));
         for (int i = 0; i < floor.shooters; ++i)

@@ -62,6 +62,54 @@ void drawPlayer(const Player& player) {
                Vector2Add(p, Vector2Scale(aim, radius + 14)), 4, glow);
 }
 
+void drawBoss(const Boss& boss) {
+    using State = Boss::State;
+    Vector2 p = boss.center;
+    const Color coral{255, 78, 94, 255};
+    bool resting = boss.state == State::AfterDash || boss.state == State::AfterBurst;
+    Color rim = boss.flash > 0 ? GOLD : resting ? teal : coral;
+    float pupil = 1;
+    if (boss.state == State::WarnDash) {
+        float progress = 1 - boss.timer / dashWarning;
+        float danger = bossRadius + radius;
+        Vector2 side{-boss.aim.y * danger, boss.aim.x * danger};
+        DrawLineEx(p, boss.destination, danger * 2, Fade(coral, 0.16f + progress * 0.25f));
+        for (float sign : {-1.f, 1.f}) {
+            Vector2 edge = Vector2Scale(side, sign);
+            DrawLineEx(Vector2Add(p, edge), Vector2Add(boss.destination, edge), 2, coral);
+        }
+        DrawCircleV(boss.destination, danger, Fade(coral, 0.2f));
+        for (float d = 70; d < Vector2Distance(p, boss.destination); d += 76) {
+            Vector2 tip = Vector2Add(p, Vector2Scale(boss.aim, d));
+            Vector2 base = Vector2Subtract(tip, Vector2Scale(boss.aim, 15));
+            for (float sign : {-1.f, 1.f})
+                DrawLineEx(tip, Vector2Add(base, Vector2Scale(side, sign * 0.2f)), 3, coral);
+        }
+    } else if (boss.state == State::WarnBurst) {
+        pupil = 0.2f + 0.8f * boss.timer / burstWarning;
+        for (int i = 0; i < burstCount; ++i) {
+            Vector2 dir = Boss::burstDirection(i);
+            DrawLineEx(p, Vector2Add(p, Vector2Scale(dir, 190)), 2, Fade(ORANGE, 0.8f));
+            DrawCircleLinesV(Vector2Add(p, Vector2Scale(dir, 84)), shotRadius, ORANGE);
+        }
+    }
+
+    DrawCircleV(p, bossRadius, background);
+    DrawCircleLinesV(p, bossRadius, rim);
+    DrawCircleLinesV(p, bossRadius - 4, rim);
+    for (int i = 0; i < 12; ++i) {
+        Vector2 ray = Vector2Rotate({1, 0}, i * PI / 6);
+        DrawPoly(Vector2Add(p, Vector2Scale(ray, bossRadius - 2)), 4, 5, 0, rim);
+    }
+    int x = int(p.x), y = int(p.y);
+    DrawEllipse(x, y, 35, 22, rim);
+    DrawEllipse(x, y, 32, 19, pearl);
+    Vector2 iris = Vector2Add(p, Vector2Scale(boss.aim, 7));
+    DrawCircleV(iris, 15, rim);
+    DrawEllipse(int(iris.x), int(iris.y), 7 * pupil, 14 * pupil, background);
+    DrawCircleV(Vector2Add(iris, {-5, -6}), 3, WHITE);
+}
+
 void drawCombat(const Combat& combat) {
     if (combat.slashLeft > 0) {
         float start = combat.slashAngle - swordAngle / 2;
@@ -71,6 +119,10 @@ void drawCombat(const Combat& combat) {
     }
     for (const auto& enemy : combat.enemies) {
         if (enemy->hp == 0) continue;
+        if (const auto* boss = dynamic_cast<const Boss*>(enemy.get())) {
+            drawBoss(*boss);
+            continue;
+        }
         Vector2 p = enemy->center;
         float angle = std::atan2(enemy->aim.y, enemy->aim.x) * RAD2DEG;
         if (enemy->phase == Phase::Windup) {
@@ -128,7 +180,12 @@ void drawRoom(const Room& game) {
     DrawText(label, width - 260, 24, 24, pearl);
     DrawRectangle(width - 260, 58, 200, 6, DARKGRAY);
     DrawRectangle(width - 260, 58, int(200 * (1 - cooldown / stats.rollDelay)), 6, teal);
-    if (game.screen == Screen::Battle)
+    if (game.screen == Screen::Battle && floors[game.floorNumber - 1].boss) {
+        const Enemy& boss = *game.combat.enemies.front();
+        centeredText(TextFormat("THE WATCHER    %d / %d", boss.hp, bossHealth), 666, 20, pearl);
+        DrawRectangle(260, 694, 760, 10, DARKGRAY);
+        DrawRectangle(260, 694, 760 * boss.hp / bossHealth, 10, Color{255, 78, 94, 255});
+    } else if (game.screen == Screen::Battle)
         centeredText("WASD  MOVE      MOUSE  AIM      LMB  ATTACK      Q  SWITCH      RMB  ROLL      ESC  PAUSE", 682, 18, pearl);
 }
 
@@ -208,7 +265,7 @@ void drawOverlay(const Room& game) {
         centeredText(lost ? "DEFEAT" : "VICTORY", 275, 52, lost ? RED : GOLD);
         centeredText(TextFormat("FLOOR  %d / %d      KILLS  %d", game.floorNumber, Room::floorCount, game.kills),
                      362, 26, pearl);
-        centeredText("ENTER  TO RESTART", 436, 22, teal);
+        centeredText("ENTER  RESTART      T  TITLE", 436, 22, teal);
     }
 }
 
@@ -225,6 +282,10 @@ void handleInput(Room& game) {
     }
     if (game.screen == Screen::Title || game.screen == Screen::Defeat || game.screen == Screen::Victory) {
         if (IsKeyPressed(KEY_ENTER)) game.start();
+        else if (game.screen != Screen::Title && IsKeyPressed(KEY_T)) game.returnToTitle();
+#ifndef NDEBUG
+        else if (game.screen == Screen::Title && IsKeyPressed(KEY_F5)) game.testBoss();
+#endif
         return;
     }
     if (IsKeyPressed(KEY_ESCAPE)) {
@@ -255,6 +316,9 @@ int main() {
             drawEye(eyeOpenness(GetTime()));
             centeredText("NIGHTMARE", 422, fontSize, pearl);
             centeredText("PRESS ENTER", 548, 24, teal);
+#ifndef NDEBUG
+            centeredText("F5   BOSS TEST", 604, 18, pearl);
+#endif
         } else {
             drawRoom(game);
             if (game.screen != Screen::Battle) drawOverlay(game);

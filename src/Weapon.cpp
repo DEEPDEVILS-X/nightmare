@@ -47,8 +47,8 @@ static bool advanceArrow(Arrow& arrow, float distance, Combat& combat) {
         Vector2 delta = Vector2Subtract(target->center, arrow.tip);
         float along = Vector2DotProduct(delta, arrow.direction);
         float side = delta.x * arrow.direction.y - delta.y * arrow.direction.x;
-        if (std::abs(side) > enemyRadius) continue;
-        float halfChord = std::sqrt(enemyRadius * enemyRadius - side * side);
+        if (std::abs(side) > target->hitRadius) continue;
+        float halfChord = std::sqrt(target->hitRadius * target->hitRadius - side * side);
         if (along + halfChord < 0) continue;
         float entry = std::max(0.0f, along - halfChord);
         if (entry <= nearest) {
@@ -77,10 +77,10 @@ void Combat::update(float dt, Player& player) {
 
     // Hostile shots only collide with the player, never with enemies.
     for (auto it = shots.begin(); it != shots.end();) {
-        it->center = Vector2Add(it->center, Vector2Scale(it->direction, shotSpeed * dt));
+        it->center = Vector2Add(it->center, Vector2Scale(it->direction, it->speed * dt));
         Vector2 p = it->center;
         if (Vector2Distance(p, player.position()) <= radius + shotRadius) {
-            player.takeHit();
+            player.takeHit(it->damage);
             it = shots.erase(it);
         } else if (p.x < room.x || p.x > room.x + room.width ||
                    p.y < room.y || p.y > room.y + room.height) {
