@@ -1,10 +1,15 @@
 #pragma once
 #include "Player.h"
 #include <algorithm>
+#include <random>
 
-enum class Screen { Title, Battle, Paused, Cleared, Victory, Defeat };
+enum class Screen { Title, Battle, Paused, Reward, Cleared, Victory, Defeat };
 
 struct Room {
+    explicit Room(unsigned seed = std::random_device{}()) : rng(seed) {}
+
+    std::array<Upgrade, 3> offers{};
+    int selected = -1;
     Screen screen = Screen::Title;
     Player player;
     Combat combat;
@@ -14,9 +19,17 @@ struct Room {
 
     void start() {
         player = Player{};
+        selected = -1;
         floorNumber = 1;
         kills = 0;
         loadFloor();
+    }
+
+    void choose(int index) {
+        if (screen != Screen::Reward || index < 0 || index >= static_cast<int>(offers.size())) return;
+        selected = index;
+        player.upgrade(offers[index]);
+        screen = Screen::Cleared;
     }
 
     void nextFloor() {
@@ -47,11 +60,23 @@ struct Room {
         enemies.erase(dead, enemies.end());
         if (player.health() == 0) screen = Screen::Defeat;
         else if (enemies.empty()) {
-            screen = floorNumber == floorCount ? Screen::Victory : Screen::Cleared;
+            if (floorNumber == floorCount) screen = Screen::Victory;
+            else offerRewards();
         }
     }
 
 private:
+    std::mt19937 rng;
+
+    void offerRewards() {
+        std::array<Upgrade, 6> pool{Upgrade::Damage, Upgrade::Health, Upgrade::Speed,
+                                    Upgrade::Reach, Upgrade::Spread, Upgrade::Roll};
+        std::shuffle(pool.begin(), pool.end(), rng);
+        std::copy_n(pool.begin(), offers.size(), offers.begin());
+        selected = -1;
+        screen = Screen::Reward;
+    }
+
     void loadFloor() {
         combat = Combat{};
         const auto floor = Balance::floors[floorNumber - 1];

@@ -12,12 +12,12 @@ void Player::enterFloor() {
 }
 
 void Player::attack(Combat& combat) {
-    if (!rolling() && hp > 0) weapons[active]->attack(center, aim, combat);
+    if (!rolling() && stats.hp > 0) weapons[active]->attack(center, aim, combat, stats);
 }
 
 void Player::takeHit() {
-    if (isInvincible() || hp == 0) return;
-    hp = std::max(0, hp - Balance::enemyDamage);
+    if (isInvincible() || stats.hp == 0) return;
+    stats.hp = std::max(0, stats.hp - Balance::enemyDamage);
     protection = Balance::hurtProtection;
 }
 
@@ -42,13 +42,13 @@ void Player::update(float dt, Vector2 movement, Vector2 mouse, bool rollPressed)
     if (rollPressed && cooldownLeft <= 0) {
         rollDirection = Vector2LengthSqr(movement) > 0 ? movement : aim;
         rollLeft = rollDuration;
-        cooldownLeft = rollCooldown;
+        cooldownLeft = stats.rollDelay;
     }
 
     // A roll can finish partway through a frame. Walk for the remaining time.
     const float rolling = std::min(dt, rollLeft);
     move(rollDirection, rollSpeed * rolling);
-    move(movement, walkSpeed * (dt - rolling));
+    move(movement, stats.speed * (dt - rolling));
     // Ignore rounding errors smaller than a microsecond at the end of a timer.
     constexpr float epsilon = 0.000001f;
     protection = protection <= dt + epsilon ? 0 : protection - dt;

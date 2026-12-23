@@ -10,10 +10,11 @@ void Weapon::tick(float dt) {
     if (cooldown < 0.000001f) cooldown = 0;
 }
 
-void Sword::attack(Vector2 origin, Vector2 aim, Combat& combat) {
+void Sword::attack(Vector2 origin, Vector2 aim, Combat& combat, const RunStats& stats) {
     if (cooldown > 0) return;
     cooldown = swordInterval;
     combat.slashOrigin = origin;
+    combat.slashRadius = stats.reach;
     combat.slashAngle = std::atan2(aim.y, aim.x) * RAD2DEG;
     combat.slashLeft = slashDuration;
 
@@ -21,17 +22,20 @@ void Sword::attack(Vector2 origin, Vector2 aim, Combat& combat) {
     for (auto& target : combat.enemies) {
         Vector2 offset = Vector2Subtract(target->center, origin);
         float distance = Vector2Length(offset);
-        if (distance <= swordRange &&
+        if (distance <= stats.reach &&
             Vector2DotProduct(aim, offset) >= distance * std::cos(swordAngle * 0.5f * DEG2RAD)) {
-            target->takeDamage(swordDamage);
+            target->takeDamage(stats.sword);
         }
     }
 }
 
-void Bow::attack(Vector2 origin, Vector2 aim, Combat& combat) {
+void Bow::attack(Vector2 origin, Vector2 aim, Combat& combat, const RunStats& stats) {
     if (cooldown > 0) return;
     cooldown = bowInterval;
-    combat.arrows.push_back({origin, aim});
+    for (int i = 0; i < stats.arrows; ++i) {
+        float degrees = (i - (stats.arrows - 1) * 0.5f) * arrowSpacing;
+        combat.arrows.push_back({origin, Vector2Rotate(aim, degrees * DEG2RAD), stats.arrow});
+    }
 }
 
 // Sweep the tip over this frame's entire path and take the nearest circle entry.
@@ -53,7 +57,7 @@ static bool advanceArrow(Arrow& arrow, float distance, Combat& combat) {
         }
     }
     if (first) {
-        first->takeDamage(arrowDamage);
+        first->takeDamage(arrow.damage);
         return true;
     }
     arrow.tip = Vector2Add(arrow.tip, Vector2Scale(arrow.direction, distance));

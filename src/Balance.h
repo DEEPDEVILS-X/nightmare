@@ -63,6 +63,13 @@ constexpr float slashDuration = 0.12f;
 constexpr int arrowDamage = 18;
 constexpr float arrowSpeed = 600;
 constexpr float bowInterval = 0.35f;
+constexpr int damageBonus = 5;
+constexpr int healthBonus = 20;
+constexpr float speedBonus = 25;
+constexpr float rangeBonus = 20;
+constexpr float arrowSpacing = 8; // Degrees between adjacent arrows
+constexpr float cooldownReduction = 0.15f;
+constexpr float minRollCooldown = 0.6f;
 constexpr double blinkPeriod = 3.5;
 constexpr double blinkDuration = 0.32;
 }

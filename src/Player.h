@@ -11,7 +11,9 @@ public:
 
     Vector2 position() const { return center; }
     Vector2 facing() const { return aim; }
-    int health() const { return hp; }
+    int health() const { return stats.hp; }
+    const RunStats& attributes() const { return stats; }
+    void upgrade(Upgrade choice) { stats.apply(choice); }
     float cooldown() const { return cooldownLeft; }
     bool rolling() const { return rollLeft > 0; }
     bool isInvincible() const { return rolling() || protection > 0; }
@@ -25,7 +27,7 @@ private:
     Vector2 center = Balance::playerSpawn;
     Vector2 aim{1, 0};
     Vector2 rollDirection{};
-    int hp = Balance::maxHealth;
+    RunStats stats;
     float rollLeft = 0;
     float protection = 0;
     float cooldownLeft = 0;

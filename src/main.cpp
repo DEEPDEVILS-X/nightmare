@@ -66,8 +66,8 @@ void drawCombat(const Combat& combat) {
     if (combat.slashLeft > 0) {
         float start = combat.slashAngle - swordAngle / 2;
         float end = combat.slashAngle + swordAngle / 2;
-        DrawCircleSector(combat.slashOrigin, swordRange, start, end, 32, Fade(GOLD, 0.32f));
-        DrawCircleSectorLines(combat.slashOrigin, swordRange, start, end, 32, GOLD);
+        DrawCircleSector(combat.slashOrigin, combat.slashRadius, start, end, 32, Fade(GOLD, 0.32f));
+        DrawCircleSectorLines(combat.slashOrigin, combat.slashRadius, start, end, 32, GOLD);
     }
     for (const auto& enemy : combat.enemies) {
         if (enemy->hp == 0) continue;
@@ -118,17 +118,63 @@ void drawRoom(const Room& game) {
     drawPlayer(player);
     EndScissorMode();
 
-    DrawText(TextFormat("HP  %d / %d", player.health(), maxHealth), 60, 24, 24, pearl);
-    DrawRectangle(60, 58, 200 * player.health() / maxHealth, 6, teal);
+    const RunStats& stats = player.attributes();
+    DrawText(TextFormat("HP  %d / %d", player.health(), stats.maxHp), 60, 24, 24, pearl);
+    DrawRectangle(60, 58, 200 * player.health() / stats.maxHp, 6, teal);
     centeredText(TextFormat("FLOOR  %d / %d", game.floorNumber, Room::floorCount), 17, 24, pearl);
     centeredText(player.weaponName(), 49, 22, GOLD);
     const float cooldown = player.cooldown();
     const char* label = cooldown > 0 ? TextFormat("ROLL  %.2f s", cooldown) : "ROLL  READY";
     DrawText(label, width - 260, 24, 24, pearl);
     DrawRectangle(width - 260, 58, 200, 6, DARKGRAY);
-    DrawRectangle(width - 260, 58, int(200 * (1 - cooldown / rollCooldown)), 6, teal);
+    DrawRectangle(width - 260, 58, int(200 * (1 - cooldown / stats.rollDelay)), 6, teal);
     if (game.screen == Screen::Battle)
         centeredText("WASD  MOVE      MOUSE  AIM      LMB  ATTACK      Q  SWITCH      RMB  ROLL      ESC  PAUSE", 682, 18, pearl);
+}
+
+const char* upgradeLabel(Upgrade choice) {
+    switch (choice) {
+    case Upgrade::Damage: return TextFormat("BOTH WEAPONS  +%d DMG", damageBonus);
+    case Upgrade::Health: return TextFormat("HP AND MAX HP  +%d", healthBonus);
+    case Upgrade::Speed: return TextFormat("MOVE SPEED  +%.0f", speedBonus);
+    case Upgrade::Reach: return TextFormat("SWORD RANGE  +%.0f", rangeBonus);
+    case Upgrade::Spread: return "BOW  +1 ARROW";
+    case Upgrade::Roll: return TextFormat("ROLL COOLDOWN  -%.2f s", cooldownReduction);
+    }
+    return "";
+}
+
+const char* resultText(Upgrade choice, const RunStats& stats) {
+    switch (choice) {
+    case Upgrade::Damage: return TextFormat("Sword %d    Arrow %d", stats.sword, stats.arrow);
+    case Upgrade::Health: return TextFormat("HP %d / %d", stats.hp, stats.maxHp);
+    case Upgrade::Speed: return TextFormat("%.0f px/s", stats.speed);
+    case Upgrade::Reach: return TextFormat("%.0f px", stats.reach);
+    case Upgrade::Spread: return TextFormat("%d arrows per shot", stats.arrows);
+    case Upgrade::Roll: return TextFormat("%.2f s per roll", stats.rollDelay);
+    }
+    return "";
+}
+
+void drawStats(const RunStats& s) {
+    centeredText(TextFormat("SWORD %d   RANGE %.0f      BOW %d x %d      SPEED %.0f      ROLL %.2f s",
+                            s.sword, s.reach, s.arrow, s.arrows, s.speed, s.rollDelay), 583, 20, pearl);
+}
+
+void drawRewards(const Room& game) {
+    centeredText("CHOOSE ONE UPGRADE", 152, 34, pearl);
+    for (int i = 0; i < 3; ++i) {
+        Upgrade choice = game.offers[i];
+        RunStats preview = game.player.attributes();
+        preview.apply(choice);
+        int y = 224 + i * 104;
+        DrawRectangle(212, y, 856, 84, Color{10, 40, 52, 255});
+        DrawRectangle(212, y, 5, 84, teal);
+        DrawText(TextFormat("[%d]", i + 1), 248, y + 25, 30, GOLD);
+        DrawText(upgradeLabel(choice), 342, y + 30, 22, pearl);
+        DrawText(resultText(choice, preview), 770, y + 30, 22, teal);
+    }
+    drawStats(game.player.attributes());
 }
 
 void drawOverlay(const Room& game) {
@@ -136,8 +182,14 @@ void drawOverlay(const Room& game) {
     if (game.screen == Screen::Paused) {
         centeredText("PAUSED", 320, 48, pearl);
         centeredText("ESC  TO RESUME", 390, 22, teal);
+        drawStats(game.player.attributes());
+    } else if (game.screen == Screen::Reward) {
+        drawRewards(game);
     } else if (game.screen == Screen::Cleared) {
-        centeredText("FLOOR CLEARED", 190, 36, pearl);
+        Upgrade chosen = game.offers[game.selected];
+        centeredText(upgradeLabel(chosen), 153, 30, GOLD);
+        centeredText(resultText(chosen, game.player.attributes()), 202, 24, pearl);
+        drawStats(game.player.attributes());
         const int x = width / 2;
         DrawCircleGradient(x, 370, 150, Fade(teal, 0.45f), Fade(teal, 0));
         DrawCircle(x, 330, 60, teal);
@@ -161,6 +213,12 @@ void drawOverlay(const Room& game) {
 }
 
 void handleInput(Room& game) {
+    if (game.screen == Screen::Reward) {
+        if (IsKeyPressed(KEY_ONE)) game.choose(0);
+        else if (IsKeyPressed(KEY_TWO)) game.choose(1);
+        else if (IsKeyPressed(KEY_THREE)) game.choose(2);
+        return;
+    }
     if (game.screen == Screen::Cleared) {
         if (IsKeyPressed(KEY_E)) game.nextFloor();
         return;
