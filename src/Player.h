@@ -7,6 +7,8 @@ public:
     void update(float dt, Vector2 movement, Vector2 mouse, bool rollPressed);
     void switchWeapon() { active = 1 - active; }
     const char* weaponName() const { return weapons[active]->name(); }
+    bool usingBow() const { return active == 1; }
+    Vector2 rollHeading() const { return rollDirection; }
     void attack(Combat& combat);
 
     Vector2 position() const { return center; }

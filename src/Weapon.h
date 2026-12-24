@@ -18,6 +18,7 @@ struct Combat {
     float slashAngle = 0;
     float slashRadius = 0;
     float slashLeft = 0;
+    std::vector<Vector2> slashContacts; // World positions captured at impact, even for lethal hits.
     void update(float dt, Player& player);
 };
 

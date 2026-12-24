@@ -1,5 +1,7 @@
 #include "Room.h"
 #include "PixelArt.h"
+#include "Hunter.h"
+#include "EnemyArt.h"
 #include "raymath.h"
 #include <algorithm>
 #include <cmath>
@@ -19,9 +21,32 @@ struct Visuals {
     float hurt = 0;
     float open = 1;
     float time = 0;
+    float stride = 0;
+    struct Fragment { Vector2 pos{}; float life = 0; };
+    std::array<Fragment,3> trail{};
+    void updateTrail(const Player& player, Vector2 previous, float dt) {
+        if (!player.rolling()) {
+            trail = {};
+            return;
+        }
+        for (auto& f : trail) f.life = std::max(0.f, f.life-dt);
+        // Sample actual, wall-clamped movement, including the first roll frame.
+        if (Vector2Distance(previous,player.position()) < 0.01f) return;
+        if (trail[0].life > 0 && Vector2Distance(previous,trail[0].pos) < 20) return;
+        trail[2]=trail[1];
+        trail[1]=trail[0];
+        trail[0]={previous,0.16f};
+    }
     int look() const { return int(4 * std::sin(time * 1.7f)); }
-    void update(const Room& game, int oldHp, float dt) {
+    void update(const Room& game, int oldHp, Vector2 previous, float dt) {
         if (game.screen == Screen::Paused) return;
+        if (game.screen == Screen::Battle) updateTrail(game.player,previous,dt);
+        else trail = {};
+        float distance = Vector2Distance(previous, game.player.position());
+        if (game.screen == Screen::Battle && !game.player.rolling() &&
+            distance > 0 && distance <= game.player.attributes().speed*dt + 0.01f)
+            stride = std::fmod(stride + distance, 64.f);
+        else stride = 0;
         time += dt;
         hurt = std::max(0.f, hurt - dt);
         if (game.screen == Screen::Battle && game.player.health() < oldHp) hurt = hitFlash;
@@ -86,25 +111,28 @@ void centeredText(const char* text, int y, int size, Color color) {
     DrawText(text, (width - MeasureText(text, size)) / 2, y, size, color);
 }
 
-void drawPlayer(const Player& player) {
+// The cut travels from high to low on either side. Damage is already resolved.
+float bladeAngle(const Combat& combat) {
+    float progress=std::min(1.f,(1-combat.slashLeft/slashDuration)/0.82f);
+    float side=std::cos(combat.slashAngle*DEG2RAD)<0 ? -1.f : 1.f;
+    return combat.slashAngle+side*(progress-0.5f)*swordAngle;
+}
+
+void drawPlayer(const Player& player, const Combat& combat) {
     Vector2 p = player.position();
     Vector2 aim = player.facing();
-    DrawPoly(p, 12, radius+4, 0, ink);
     if (player.isInvincible())
         DrawRing(p, radius+5, radius+8, 0, 360, 32, player.rolling() ? mint : WHITE);
-    sprite(p, diver, mint, Color{129,176,181,255}, visuals.hurt > 0);
-    Vector2 tip = Vector2Add(p, Vector2Scale(aim, 36));
-    Vector2 base = Vector2Add(p, Vector2Scale(aim, 23));
-    Vector2 normal{-aim.y*7, aim.x*7};
-    DrawTriangle(tip, Vector2Subtract(base,normal), Vector2Add(base,normal), mint);
+    Vector2 blade=aim;
+    if (!player.usingBow() && combat.slashLeft>0)
+        blade=Vector2Rotate({1,0},bladeAngle(combat)*DEG2RAD);
+    hunter(p, aim, blade, player.rolling() ? player.rollHeading() : Vector2{},
+           player.usingBow(), visuals.hurt > 0, visuals.time, visuals.stride);
 }
 
 void drawBoss(const Boss& boss) {
     using State = Boss::State;
     Vector2 p = boss.center;
-    bool resting = boss.state == State::AfterDash || boss.state == State::AfterBurst;
-    Color rim = boss.flash > 0 ? WHITE : resting ? teal : fire;
-    float pupil = 1;
     if (boss.state == State::WarnDash) {
         float danger = bossRadius + radius;
         Vector2 side{-boss.aim.y * danger, boss.aim.x * danger};
@@ -122,7 +150,6 @@ void drawBoss(const Boss& boss) {
                 DrawLineEx(tip,Vector2Add(base,Vector2Scale(side,sign*0.23f)),4,ember);
         }
     } else if (boss.state == State::WarnBurst) {
-        pupil = 0.2f + 0.8f * boss.timer / burstWarning;
         for (int i = 0; i < burstCount; ++i) {
             Vector2 dir = Boss::burstDirection(i);
             DrawLineEx(p,Vector2Add(p,Vector2Scale(dir,190)),3,ember);
@@ -133,49 +160,135 @@ void drawBoss(const Boss& boss) {
             }
         }
     }
-    bool charging = boss.state == State::Dash;
-    DrawPoly(p,16,bossRadius+3,0,ink);
-    DrawPoly(p,16,bossRadius,0,rim);
-    if (!charging && boss.flash <= 0) DrawPoly(p,16,bossRadius-5,0,deep);
-    for (int i=0;i<12;i++) {
-        Vector2 dir = Vector2Rotate({1,0}, i*PI/6);
-        Vector2 jewel = Vector2Add(p,Vector2Scale(dir,bossRadius));
-        DrawPoly(jewel,4,8,0,ink);
-        DrawPoly(jewel,4,5,0,resting ? mint : ember);
-    }
-    eye(int(p.x),int(p.y),3,1,int(3*boss.aim.x),pupil,charging ? fire : rim,bone);
+    Watcher::draw(boss);
 }
 
 void drawWarning(const Enemy& enemy) {
+    auto border=[](Vector2 a,Vector2 b,float thickness,Color color) {
+        DrawLineEx(a,b,thickness+4,ink);
+        DrawLineEx(a,b,thickness,color);
+    };
     Vector2 p = enemy.center;
     bool strike = !enemy.ranged && enemy.phase == Phase::Recover && enemy.timer > meleeRecovery - 0.10f;
     if (enemy.phase == Phase::Windup || strike) {
         float angle = std::atan2(enemy.aim.y,enemy.aim.x)*RAD2DEG;
         float start = angle-meleeAngle/2, end = angle+meleeAngle/2;
         if (strike) DrawCircleSector(p,meleeRange,start,end,32,Fade(fire,0.82f));
+        DrawRing(p,meleeRange-6,meleeRange+2,start,end,32,ink);
         DrawRing(p,meleeRange-4,meleeRange,start,end,32,fire);
         for (float a : {start,end})
-            DrawLineEx(p,Vector2Add(p,Vector2Rotate({meleeRange,0},a*DEG2RAD)),3,ember);
+            border(p,Vector2Add(p,Vector2Rotate({meleeRange,0},a*DEG2RAD)),3,ember);
     }
     if (enemy.phase == Phase::Track || enemy.phase == Phase::Locked) {
         bool locked = enemy.phase == Phase::Locked;
         Vector2 offset{-enemy.aim.y*shotRadius,enemy.aim.x*shotRadius};
         for (float sign : {-1.f,1.f}) {
             Vector2 edge = Vector2Add(p,Vector2Scale(offset,sign));
-            if (locked) DrawLineEx(edge,Vector2Add(edge,Vector2Scale(enemy.aim,width+height)),3,fire);
+            if (locked) border(edge,Vector2Add(edge,Vector2Scale(enemy.aim,width+height)),3,fire);
             else for (int d=24;d<width+height;d+=30)
-                DrawLineEx(Vector2Add(edge,Vector2Scale(enemy.aim,float(d))),
+                border(Vector2Add(edge,Vector2Scale(enemy.aim,float(d))),
                            Vector2Add(edge,Vector2Scale(enemy.aim,float(d+15))),2,ember);
         }
     }
 }
 
+void drawTrail() {
+    for (int i=0;i<3;++i) {
+        const auto& f=visuals.trail[i];
+        if (f.life<=0) continue;
+        int x=int(f.pos.x), y=int(f.pos.y)+12;
+        Color dust=Fade(Color{128,165,196,255},f.life*5);
+        DrawRectangle(x-4,y,9,3,dust);
+        DrawRectangle(x+3,y-4-i,4,4,dust);
+        DrawRectangle(x-7,y+3,3,2,dust);
+        DrawRectangle(x-3+i*3,y-8,2,2,dust);
+    }
+}
+
+void drawSlash(const Combat& combat) {
+    if (combat.slashLeft<=0) return;
+    float life=combat.slashLeft/slashDuration;
+    const Vector2 origin=combat.slashOrigin;
+    const float reach=combat.slashRadius;
+    const float start=combat.slashAngle-swordAngle/2, end=start+swordAngle;
+    const float sweep=bladeAngle(combat);
+    const float opacity=std::min(1.f,life*2.5f);
+    auto point=[&](float degrees,float length) {
+        return Vector2Add(origin,Vector2Rotate({length,0},degrees*DEG2RAD));
+    };
+    // Show both limits and the whole effective area even before the blade crosses it.
+    DrawCircleSector(origin,reach,start,end,48,Fade(mint,0.24f*opacity));
+    for (float angle : {start,end})
+        DrawLineEx(origin,point(angle,reach),2,Fade(mint,0.84f*opacity));
+
+    // Graduated wake, clipped to the original sector on both sides.
+    float side=std::cos(combat.slashAngle*DEG2RAD)<0 ? -1.f : 1.f;
+    for (int i=0;i<12;++i) {
+        float a=std::clamp(sweep-side*i*4,start,end);
+        float b=std::clamp(sweep-side*(i+1)*4,start,end);
+        if (a==b) continue;
+        float strength=opacity*(1-i/12.f);
+        DrawCircleSector(origin,reach,std::min(a,b),std::max(a,b),3,Fade(mint,0.48f*strength));
+        DrawRing(origin,reach*0.68f,reach,std::min(a,b),std::max(a,b),3,Fade(WHITE,0.29f*strength));
+    }
+    DrawLineEx(origin,point(sweep,reach),6,Fade(mint,0.55f*opacity));
+    DrawLineEx(origin,point(sweep,reach),3,Fade(WHITE,opacity));
+
+    // Keep the tapered edge at the exact hit radius.
+    auto crescent=[&](float thickness,Color color) {
+        Vector2 outer{},inner{};
+        constexpr int segments=48;
+        for (int i=0;i<=segments;++i) {
+            float t=float(i)/segments;
+            float angle=(combat.slashAngle+(t-0.5f)*swordAngle)*DEG2RAD;
+            Vector2 dir{std::cos(angle),std::sin(angle)};
+            float width=thickness*std::sqrt(life)*4*t*(1-t);
+            Vector2 a=Vector2Add(combat.slashOrigin,Vector2Scale(dir,combat.slashRadius));
+            Vector2 b=Vector2Subtract(a,Vector2Scale(dir,width));
+            if (i>0) {
+                DrawTriangle(outer,inner,a,color);
+                DrawTriangle(a,inner,b,color);
+            }
+            outer=a;
+            inner=b;
+        }
+    };
+    crescent(10,Fade(mint,0.23f*life));
+    crescent(6,Fade(mint,life));
+    crescent(3,Fade(Color{220,255,250,255},std::sqrt(life)));
+    float spark=std::max(0.f,(life-0.25f)/0.75f);
+    if (spark<=0) return;
+    for (Vector2 p : combat.slashContacts) {
+        // Offset the flare along the contact tangent so it clears the held blade.
+        Vector2 n=Vector2Normalize(Vector2Subtract(p,combat.slashOrigin));
+        Vector2 tangent{-n.y,n.x};
+        p=Vector2Add(p,Vector2Scale(tangent,n.x<0 ? 7.f : -7.f));
+        p=Vector2Subtract(p,Vector2Scale(n,4));
+        int x=int(p.x), y=int(p.y), r=3+int(spark*9);
+        Color rim=Fade(Color{255,120,38,255},spark);
+        Color hot=Fade(Color{255,235,173,255},std::sqrt(spark));
+        DrawPoly(p,4,3+5*spark,0,rim);
+        DrawRectangle(x-r,y-1,2*r+1,2,hot);
+        DrawRectangle(x-1,y-r,2,2*r+1,hot);
+        DrawPoly(p,4,2+4*spark,0,Fade(WHITE,spark));
+    }
+}
+
 void drawCombat(const Combat& combat) {
-    if (combat.slashLeft > 0) {
-        float start = combat.slashAngle - swordAngle / 2;
-        float end = combat.slashAngle + swordAngle / 2;
-        DrawCircleSector(combat.slashOrigin,combat.slashRadius,start,end,32,Fade(mint,0.46f));
-        DrawRing(combat.slashOrigin,combat.slashRadius-5,combat.slashRadius,start,end,32,mint);
+    for (const auto& e : combat.enemies) {
+        if (dynamic_cast<const Boss*>(e.get())) continue;
+        DrawEllipse(int(e->center.x),int(e->center.y)+(e->ranged?24:12),
+                    e->ranged?13.f:19.f,4,Fade(ink,0.8f));
+    }
+    drawTrail();
+    drawSlash(combat);
+    for (const Arrow& arrow : combat.arrows) {
+        Vector2 tail = Vector2Subtract(arrow.tip,Vector2Scale(arrow.direction,30));
+        DrawLineEx(tail,Vector2Subtract(tail,Vector2Scale(arrow.direction,15)),2,Fade(mint,0.38f));
+        Vector2 base = Vector2Subtract(arrow.tip,Vector2Scale(arrow.direction,12));
+        Vector2 side{-arrow.direction.y*6,arrow.direction.x*6};
+        DrawLineEx(tail,base,4,mint);
+        DrawTriangle(arrow.tip,Vector2Subtract(base,side),Vector2Add(base,side),mint);
     }
     for (const auto& enemy : combat.enemies) drawWarning(*enemy);
     for (const auto& enemy : combat.enemies) {
@@ -185,7 +298,7 @@ void drawCombat(const Combat& combat) {
         }
         Vector2 p = enemy->center;
         Color color = enemy->ranged ? Color{207,153,255,255} : Color{250,114,88,255};
-        sprite(p,enemy->ranged ? bell : jaws,color,enemy->ranged ? Color{110,72,161,255} : Color{155,52,67,255},enemy->flash>0);
+        drawCreature(*enemy);
         int x = std::clamp(int(p.x),int(room.x)+36,int(room.x+room.width)-36);
         int y = int(p.y)-33;
         if (y < room.y+22) y = int(p.y)+47;
@@ -195,12 +308,6 @@ void drawCombat(const Combat& combat) {
         int half = MeasureText(hp,16)/2;
         DrawRectangle(x-half-4,y-20,half*2+8,18,ink);
         DrawText(hp,x-half,y-18,16,bone);
-    }
-    for (const Arrow& arrow : combat.arrows) {
-        Vector2 base = Vector2Subtract(arrow.tip,Vector2Scale(arrow.direction,12));
-        Vector2 side{-arrow.direction.y*6,arrow.direction.x*6};
-        DrawLineEx(Vector2Subtract(arrow.tip,Vector2Scale(arrow.direction,30)),base,4,mint);
-        DrawTriangle(arrow.tip,Vector2Subtract(base,side),Vector2Add(base,side),mint);
     }
     for (const Shot& shot : combat.shots) {
         DrawPoly(shot.center,8,shotRadius+4,0,ink);
@@ -212,23 +319,20 @@ void drawCombat(const Combat& combat) {
 
 void drawRoom(const Room& game) {
     const Player& player = game.player;
+    bricks(game.floorNumber);
     BeginScissorMode(int(room.x), int(room.y), int(room.width), int(room.height));
-    bricks();
+    Vector2 p = player.position();
+    DrawEllipse(int(p.x), int(p.y)+16, 17, 4, Fade(ink,0.72f));
     drawCombat(game.combat);
-    drawPlayer(player);
+    drawPlayer(player,game.combat);
     EndScissorMode();
-    frame();
+    frame(game.floorNumber, visuals.open, visuals.look(), visuals.time);
 
     const RunStats& stats = player.attributes();
     DrawText(TextFormat("HP  %d / %d", player.health(), stats.maxHp), 60, 24, 24, pearl);
     DrawRectangle(60, 58, 200 * player.health() / stats.maxHp, 6, teal);
     DrawText(TextFormat("FLOOR  %d / %d",game.floorNumber,Room::floorCount),396,33,24,bone);
     DrawText(player.weaponName(),740,33,26,mint);
-    for (int side : {-1,1}) {
-        DrawRectangle(634+side*55,40,12,50,stone);
-        for (int i=0;i<6;++i) DrawRectangle(634+side*(55-i*10),36-i*6,12,10,stone);
-    }
-    eye(640,54,3,visuals.open,visuals.look(),1,teal,bone);
     const float cooldown = player.cooldown();
     const char* label = cooldown > 0 ? TextFormat("ROLL  %.2f s", cooldown) : "ROLL  READY";
     DrawText(label, width - 260, 24, 24, pearl);
@@ -301,7 +405,7 @@ void drawOverlay(const Room& game) {
         centeredText(upgradeLabel(chosen), 153, 30, GOLD);
         centeredText(resultText(chosen, game.player.attributes()), 202, 24, pearl);
         drawStats(game.player.attributes());
-        gate(visuals.open, visuals.look());
+        gate(game.floorNumber, visuals.open, visuals.look());
         centeredText(TextFormat("[ E ]   ENTER FLOOR %d", game.floorNumber + 1), 510, 26, GOLD);
     } else {
         bool lost = game.screen == Screen::Defeat;
@@ -349,11 +453,13 @@ int main() {
     InitWindow(width, height, "NIGHTMARE");
     SetExitKey(KEY_NULL);
     SetTargetFPS(targetFPS);
+    Shrine::load();
     Room game;
     while (!WindowShouldClose()) {
         int oldHp = game.player.health();
+        Vector2 previous = game.player.position();
         handleInput(game);
-        visuals.update(game,oldHp,std::min(GetFrameTime(),maxFrameTime));
+        visuals.update(game,oldHp,previous,std::min(GetFrameTime(),maxFrameTime));
 
         BeginDrawing();
         ClearBackground(background);
@@ -370,6 +476,7 @@ int main() {
         }
         EndDrawing();
     }
+    Shrine::unload();
     CloseWindow();
     return 0;
 }

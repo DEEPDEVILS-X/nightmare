@@ -17,6 +17,7 @@ void Sword::attack(Vector2 origin, Vector2 aim, Combat& combat, const RunStats& 
     combat.slashRadius = stats.reach;
     combat.slashAngle = std::atan2(aim.y, aim.x) * RAD2DEG;
     combat.slashLeft = slashDuration;
+    combat.slashContacts.clear();
 
     // Only test the target centers once, at the instant of the swing.
     for (auto& target : combat.enemies) {
@@ -25,6 +26,10 @@ void Sword::attack(Vector2 origin, Vector2 aim, Combat& combat, const RunStats& 
         if (distance <= stats.reach &&
             Vector2DotProduct(aim, offset) >= distance * std::cos(swordAngle * 0.5f * DEG2RAD)) {
             target->takeDamage(stats.sword);
+            // Keep a value, never a pointer to a target that may die this frame.
+            Vector2 normal = distance > 0 ? Vector2Normalize(offset) : aim;
+            combat.slashContacts.push_back(Vector2Subtract(target->center,
+                Vector2Scale(normal, target->hitRadius)));
         }
     }
 }
