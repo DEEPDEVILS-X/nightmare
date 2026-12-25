@@ -1,4 +1,5 @@
 #include "Room.h"
+#include "Interface.h"
 #include "PixelArt.h"
 #include "Hunter.h"
 #include "EnemyArt.h"
@@ -10,14 +11,36 @@
 namespace {
 using namespace Balance;
 using namespace Art;
-constexpr int eyeY = 290;
-constexpr int fontSize = 72;
-constexpr Color background{5, 13, 26, 255};
-constexpr Color pearl = bone;
-constexpr Color teal{62, 212, 193, 255};
+constexpr Color background{16,11,19,255};
 
 // Presentation only. Read the result of the frame without changing room state.
 struct Visuals {
+    Screen lastScreen = Screen::Title;
+    int floor = 0;
+    bool triggered = false;
+    float eventTime = 0;
+    void updateEvent(const Room& game,float dt) {
+        const Screen screen=game.screen;
+        if (screen==Screen::Title || floor!=game.floorNumber ||
+            (screen==Screen::Battle && lastScreen!=Screen::Battle && lastScreen!=Screen::Paused)) {
+            floor=game.floorNumber;
+            triggered=false;
+            eventTime=0;
+        }
+        bool entered=screen!=lastScreen;
+        lastScreen=screen;
+        if (screen==Screen::Paused) return;
+        bool battle=screen==Screen::Battle;
+        if (!triggered) {
+            triggered=(floor==1 && battle) ||
+                      (floor==2 && game.combat.slashLeft>0) ||
+                      (entered && (floor==3 || floor==4) && screen==Screen::Reward) ||
+                      (entered && floor==5 && screen==Screen::Victory);
+        }
+        if (!triggered) return;
+        if ((floor==1 && !battle) || (screen==Screen::Cleared && floor>=3)) eventTime=0;
+        else if (screen!=Screen::Defeat) eventTime=std::min(6.f,eventTime+dt);
+    }
     float hurt = 0;
     float open = 1;
     float time = 0;
@@ -39,6 +62,7 @@ struct Visuals {
     }
     int look() const { return int(4 * std::sin(time * 1.7f)); }
     void update(const Room& game, int oldHp, Vector2 previous, float dt) {
+        updateEvent(game,dt);
         if (game.screen == Screen::Paused) return;
         if (game.screen == Screen::Battle) updateTrail(game.player,previous,dt);
         else trail = {};
@@ -47,7 +71,7 @@ struct Visuals {
             distance > 0 && distance <= game.player.attributes().speed*dt + 0.01f)
             stride = std::fmod(stride + distance, 64.f);
         else stride = 0;
-        time += dt;
+        if (game.screen!=Screen::Victory) time += dt;
         hurt = std::max(0.f, hurt - dt);
         if (game.screen == Screen::Battle && game.player.health() < oldHp) hurt = hitFlash;
         bool closing = game.screen == Screen::Reward || game.screen == Screen::Cleared ||
@@ -64,52 +88,7 @@ float eyeOpenness(double seconds) {
     return static_cast<float>(std::abs(2.0 * phase / blinkDuration - 1.0));
 }
 
-void drawEye(float openness) {
-    constexpr int x = width / 2;
-    DrawCircleGradient(x, eyeY, 340, Color{10, 65, 78, 255}, background);
-    for (int side : {-1, 1}) {
-        // Stepped silhouettes of drowned columns and curling fronds.
-        for (int n=0; n<4; ++n) {
-            int cx=x+side*(350+82*n);
-            int top=360-80*n+(n%2)*50;
-            for (int y=top; y<height; y+=50) {
-                DrawRectangle(cx-27,y,54,47,deep);
-                DrawRectangle(cx-21,y,4,47,Color{16,35,51,255});
-            }
-            DrawRectangle(cx-36,top-6,72,16,stone);
-            for (int i=0;i<12;++i)
-                DrawRectangle(cx-33+i*6,top-12-(i%5)*6,6,12+(i%5)*6,deep);
-        }
-        for (int n=0;n<6;++n) {
-            int length=34+n*10;
-            for (int i=0;i<length;++i) {
-                int bend=int(8*std::sin(i*0.13+n)*i/length);
-                int tx=x+side*(308+54*n+bend*6);
-                int thick=6*(1+(length-i)/9);
-                DrawRectangle(tx-thick/2,height-6*(i+1),thick,6,ink);
-                if (i%4==0) DrawRectangle(tx-thick/2, height-6*(i+1),6,6,stone);
-            }
-        }
-        for (int i=0;i<12;++i) {
-            int d=132+i*14;
-            DrawRectangle(x+side*d-4,eyeY-2,8,4,teal);
-            int rise=(12-i)*6;
-            DrawRectangle(x+side*d-5,eyeY-rise,10,4,stone);
-            DrawRectangle(x+side*d-5,eyeY+rise,10,4,stone);
-        }
-        DrawPoly({float(x+side*306),float(eyeY)},4,10,0,bone);
-    }
-    for (int i=-6;i<=6;++i) {
-        int h=18+(6-std::abs(i))*6;
-        int y=eyeY-66+std::abs(i)*5;
-        DrawRectangle(x+i*16-2,y-h,4,h,teal);
-        DrawPoly({float(x+i*16),float(y-h)},4,5,0,mint);
-    }
-    eye(x,eyeY,9,openness,visuals.look(),1,teal,bone);
-}
-void centeredText(const char* text, int y, int size, Color color) {
-    DrawText(text, (width - MeasureText(text, size)) / 2, y, size, color);
-}
+
 
 // The cut travels from high to low on either side. Damage is already resolved.
 float bladeAngle(const Combat& combat) {
@@ -319,101 +298,16 @@ void drawCombat(const Combat& combat) {
 
 void drawRoom(const Room& game) {
     const Player& player = game.player;
-    bricks(game.floorNumber);
+    bricks(game.floorNumber,visuals.eventTime);
     BeginScissorMode(int(room.x), int(room.y), int(room.width), int(room.height));
     Vector2 p = player.position();
     DrawEllipse(int(p.x), int(p.y)+16, 17, 4, Fade(ink,0.72f));
     drawCombat(game.combat);
     drawPlayer(player,game.combat);
     EndScissorMode();
-    frame(game.floorNumber, visuals.open, visuals.look(), visuals.time);
+    frame(game.floorNumber, visuals.open, visuals.look(), visuals.time, visuals.eventTime);
 
-    const RunStats& stats = player.attributes();
-    DrawText(TextFormat("HP  %d / %d", player.health(), stats.maxHp), 60, 24, 24, pearl);
-    DrawRectangle(60, 58, 200 * player.health() / stats.maxHp, 6, teal);
-    DrawText(TextFormat("FLOOR  %d / %d",game.floorNumber,Room::floorCount),396,33,24,bone);
-    DrawText(player.weaponName(),740,33,26,mint);
-    const float cooldown = player.cooldown();
-    const char* label = cooldown > 0 ? TextFormat("ROLL  %.2f s", cooldown) : "ROLL  READY";
-    DrawText(label, width - 260, 24, 24, pearl);
-    DrawRectangle(width - 260, 58, 200, 6, DARKGRAY);
-    DrawRectangle(width - 260, 58, int(200 * (1 - cooldown / stats.rollDelay)), 6, teal);
-    if (game.screen == Screen::Battle && floors[game.floorNumber - 1].boss) {
-        const Enemy& boss = *game.combat.enemies.front();
-        centeredText(TextFormat("THE WATCHER    %d / %d", boss.hp, bossHealth), 666, 20, pearl);
-        DrawRectangle(260, 694, 760, 10, DARKGRAY);
-        DrawRectangle(260, 694, 760 * boss.hp / bossHealth, 10, Color{255, 78, 94, 255});
-    } else if (game.screen == Screen::Battle)
-        centeredText("WASD  MOVE      MOUSE  AIM      LMB  ATTACK      Q  SWITCH      RMB  ROLL      ESC  PAUSE", 682, 18, pearl);
-}
-
-const char* upgradeLabel(Upgrade choice) {
-    switch (choice) {
-    case Upgrade::Damage: return TextFormat("BOTH WEAPONS  +%d DMG", damageBonus);
-    case Upgrade::Health: return TextFormat("HP AND MAX HP  +%d", healthBonus);
-    case Upgrade::Speed: return TextFormat("MOVE SPEED  +%.0f", speedBonus);
-    case Upgrade::Reach: return TextFormat("SWORD RANGE  +%.0f", rangeBonus);
-    case Upgrade::Spread: return "BOW  +1 ARROW";
-    case Upgrade::Roll: return TextFormat("ROLL COOLDOWN  -%.2f s", cooldownReduction);
-    }
-    return "";
-}
-
-const char* resultText(Upgrade choice, const RunStats& stats) {
-    switch (choice) {
-    case Upgrade::Damage: return TextFormat("Sword %d    Arrow %d", stats.sword, stats.arrow);
-    case Upgrade::Health: return TextFormat("HP %d / %d", stats.hp, stats.maxHp);
-    case Upgrade::Speed: return TextFormat("%.0f px/s", stats.speed);
-    case Upgrade::Reach: return TextFormat("%.0f px", stats.reach);
-    case Upgrade::Spread: return TextFormat("%d arrows per shot", stats.arrows);
-    case Upgrade::Roll: return TextFormat("%.2f s per roll", stats.rollDelay);
-    }
-    return "";
-}
-
-void drawStats(const RunStats& s) {
-    centeredText(TextFormat("SWORD %d   RANGE %.0f      BOW %d x %d      SPEED %.0f      ROLL %.2f s",
-                            s.sword, s.reach, s.arrow, s.arrows, s.speed, s.rollDelay), 583, 20, pearl);
-}
-
-void drawRewards(const Room& game) {
-    centeredText("CHOOSE ONE UPGRADE", 152, 34, pearl);
-    for (int i = 0; i < 3; ++i) {
-        Upgrade choice = game.offers[i];
-        RunStats preview = game.player.attributes();
-        preview.apply(choice);
-        int y = 224 + i * 104;
-        DrawRectangle(212, y, 856, 84, Color{10, 40, 52, 255});
-        DrawRectangle(212, y, 5, 84, teal);
-        DrawText(TextFormat("[%d]", i + 1), 248, y + 25, 30, GOLD);
-        DrawText(upgradeLabel(choice), 342, y + 30, 22, pearl);
-        DrawText(resultText(choice, preview), 770, y + 30, 22, teal);
-    }
-    drawStats(game.player.attributes());
-}
-
-void drawOverlay(const Room& game) {
-    DrawRectangleRec(room, Fade(background, 0.97f));
-    if (game.screen == Screen::Paused) {
-        centeredText("PAUSED", 320, 48, pearl);
-        centeredText("ESC  TO RESUME", 390, 22, teal);
-        drawStats(game.player.attributes());
-    } else if (game.screen == Screen::Reward) {
-        drawRewards(game);
-    } else if (game.screen == Screen::Cleared) {
-        Upgrade chosen = game.offers[game.selected];
-        centeredText(upgradeLabel(chosen), 153, 30, GOLD);
-        centeredText(resultText(chosen, game.player.attributes()), 202, 24, pearl);
-        drawStats(game.player.attributes());
-        gate(game.floorNumber, visuals.open, visuals.look());
-        centeredText(TextFormat("[ E ]   ENTER FLOOR %d", game.floorNumber + 1), 510, 26, GOLD);
-    } else {
-        bool lost = game.screen == Screen::Defeat;
-        centeredText(lost ? "DEFEAT" : "VICTORY", 275, 52, lost ? RED : GOLD);
-        centeredText(TextFormat("FLOOR  %d / %d      KILLS  %d", game.floorNumber, Room::floorCount, game.kills),
-                     362, 26, pearl);
-        centeredText("ENTER  RESTART      T  TITLE", 436, 22, teal);
-    }
+    UI::hud(game);
 }
 
 void handleInput(Room& game) {
@@ -464,15 +358,11 @@ int main() {
         BeginDrawing();
         ClearBackground(background);
         if (game.screen == Screen::Title) {
-            drawEye(eyeOpenness(GetTime()));
-            centeredText("NIGHTMARE", 422, fontSize, pearl);
-            centeredText("PRESS ENTER", 548, 24, teal);
-#ifndef NDEBUG
-            centeredText("F5   BOSS TEST", 604, 18, pearl);
-#endif
+            UI::title(eyeOpenness(GetTime()),visuals.look());
         } else {
             drawRoom(game);
-            if (game.screen != Screen::Battle) drawOverlay(game);
+            if (game.screen != Screen::Battle)
+                UI::overlay(game,visuals.eventTime,visuals.open,visuals.look());
         }
         EndDrawing();
     }

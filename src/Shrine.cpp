@@ -13,6 +13,7 @@ constexpr int left = int(room.x), top = int(room.y);
 constexpr int right = int(room.x + room.width), bottom = int(room.y + room.height);
 constexpr int black = 0x100b13;
 RenderTexture2D scenery{};
+RenderTexture2D ribHall{};
 
 Color rgb(int hex, int alpha = 255) {
     return {static_cast<unsigned char>(hex >> 16), static_cast<unsigned char>(hex >> 8),
@@ -181,9 +182,34 @@ void column(int x,int y,int phase) {
     stoneBlock(x-36,y+201,72,18);
 }
 
-// Shared arch, wooden leaves and eyelid. The exit extends the same lintel
-// downwards so the teeth can be seen without touching either text line.
-void portal(int base, bool cleared, float open, int look, float time) {
+float ramp(float t,float start,float duration) {
+    float u=std::clamp((t-start)/duration,0.f,1.f);
+    return u*u*(3-2*u);
+}
+
+void tearsAtDoor(float t) {
+    // The wax runs down even when the blood reverses.
+    for (int side : {-1,1})
+        box(cx+side*304+2,51,2,6+int(12*ramp(t,2,2.4f)),0xffbd6e);
+    float fall=ramp(t,2,.48f);
+    float rise=ramp(t,2.98f,1.3f);
+    if (rise>=1) return;
+    int length=int((8+19*fall)*(1-rise));
+    box(cx-2,58,5,length,0x93122e);
+    box(cx,58,2,length,0xde3740);
+    for (int i=0;i<3;++i) {
+        float u=ramp(t,2.98f+.31f*i,.68f);
+        if (u>=1) continue;
+        int x=cx+int((i-1)*6*fall*(1-u)+40*u);
+        int y=58+int((21+i*2)*fall*(1-u)-12*u*u);
+        box(x-4,y-3,8,6,0x560d21);
+        box(x-3,y-4,6,8,0xc51a32);
+        box(x,y-2,2,3,0xff7161);
+    }
+}
+
+// The exit extends the same lintel downwards to reveal the teeth.
+void portal(int base, bool cleared, float open, int look, float time, float tears=-1) {
     int sill=base+(cleared?216:72);
     int eyeY=base+43;
     box(cx-62,base+27,124,sill-base-27,black);
@@ -204,22 +230,10 @@ void portal(int base, bool cleared, float open, int look, float time) {
     DrawPoly({float(cx),float(base+11)},4,5,0,rgb(0xa93c46));
     for (int i=0;i<3;++i)
         stoneBlock(cx-70-i*8,sill+i*5,140+i*16,10);
-    for (int i=-22;i<=22;++i) {
-        int h=15-i*i*15/484;
-        int y=eyeY+int((1-open)*h*.54f), r=int(open*h);
-        int x=cx+i*2;
-        box(x,y-r-6,2,r*2+11,0x2d0c19);
-        box(x,y-r-5,2,3,0xb23f4c);
-        box(x,y+r+2,2,2,0x8a2736);
-        if (r==0) continue;
-        box(x,y-r,2,r*2,0xb93942);
-        box(x,y-r+2,2,std::max(0,2*r-5),0xe2695a);
-        int d=std::abs(i-look);
-        if (d<7) box(x,y-r,2,2*r,0x9c152b);
-        if (d<3) box(x,y-r+d*2,2,std::max(0,2*r-d*4),black);
-        if (d==3 && i<look && r>8) box(x,y-7,3,4,0xffd59a);
-    }
-    if (!cleared && open>0) {
+    sigil(cx,eyeY,open,look,1);
+    if (!cleared && tears>=0) {
+        if (open==1) tearsAtDoor(tears);
+    } else if (!cleared && open>0) {
         int drop=int(std::fmod(time*20,23.f));
         box(cx-2,eyeY+14,4,10+drop/3,0xa80b23);
         box(cx,eyeY+15,1,8,0xff4b41);
@@ -261,7 +275,7 @@ void portal(int base, bool cleared, float open, int look, float time) {
 }
 
 // A single side-wall insert per floor. Keep the full playable rectangle free.
-void pool(int x,int y,bool sword) {
+void pool(int x,int y,bool sword,float time) {
     stoneBlock(x-30,y-64,60,129);
     box(x-24,y-56,48,109,0x300a18);
     for (int i=0;i<33;++i)
@@ -270,6 +284,13 @@ void pool(int x,int y,bool sword) {
         int h=12+(i+2)%3*6;
         box(x+i*10-2,y-56,4,h,black);
         box(x+i*10-2,y-54,1,h-3,0x957175);
+    }
+    float sink=ramp(time,0,.74f);
+    if (sword) {
+        int rise=int(27*ramp(time,.1f,.8f));
+        box(x-23,y+20-rise,46,32+rise,0x531021);
+        box(x-22,y+20-rise,44,2,0x9d3140);
+        y-=rise;
     }
     DrawEllipse(x,y+21,21,6,rgb(0x86192b));
     DrawEllipse(x,y+20,19,5,rgb(0x270919));
@@ -282,15 +303,19 @@ void pool(int x,int y,bool sword) {
             box(a-2,b,2,2,0xd3e4cd);
         }
         for (int i=0;i<10;++i) box(x-16+i*2,y+11+i,3,3,0xe5a453);
-        box(x-10,y+23,7,21,0x77333a);
+        float grip=ramp(time,.36f,.64f);
+        box(x-10,y+20,7,24,0x77333a);
         for (int i=0;i<4;++i) {
-            box(x-12+i,y+24+i*5,14-i,4,0xab6360);
-            box(x-11+i,y+24+i*5,5,2,0xe6a780);
+            int a=x-13+i, b=y+24+i*5;
+            int len=10+int((1-grip)*(12-i));
+            box(a,b,len,4,0xab6360);
+            box(a+1,b,5,2,0xe6a780);
+            box(a+len-3,b+int(grip*2),4,3,0xd18970);
         }
         box(x-22,y+22,19,2,0xef6c65);
         box(x+4,y+19,11,2,0xffafa1);
     } else {
-        for (int i=0;i<22;++i) {
+        for (int i=0;i<22-int(22*sink);++i) {
             int a=x-int(10*std::sin(i*.21)),r=8-i/3;
             box(a-r-2,y+20-i*2,2*r+4,2,black);
             box(a-r,y+20-i*2,2*r,2,0x95263d);
@@ -315,23 +340,77 @@ void niche(int x,int y) {
     stoneBlock(x-28,y+30,56,13);
 }
 
-void severedFace(int x,int side) {
+void severedFace(int x,int side,int y=170,int swallow=0) {
     // The flat edges meet when the two halves are put together.
     int cut=x-side*18;
     for (int j=-30;j<=30;j+=2) {
         int w=30-j*j/44-std::max(j,0)/5;
         int a=side<0?cut-w:cut;
-        box(a-2,170+j,w+4,2,0x430d20);
-        box(a,170+j,w,2,0xc57569);
-        box(a+(side<0?0:w-4),170+j,4,2,0x923648);
+        box(a-2,y+j,w+4,2,0x430d20);
+        box(a,y+j,w,2,0xc57569);
+        box(a+(side<0?0:w-4),y+j,4,2,0x923648);
     }
     int eye=cut+side*13;
-    DrawEllipse(eye,165,10,8,rgb(0x471121));
-    DrawEllipse(eye,165,7,4,rgb(0xe5ad8a));
-    box(eye-side*3-2,161,4,8,black);
-    box(eye-3,171,3,12,0x8d1c32);
-    box(cut+(side<0?-17:0),185,17,5,0x451221);
-    for (int i=0;i<3;++i) box(cut+side*(3+i*5)-2,185,4,3,0xe9ac89);
+    DrawEllipse(eye,y-5,10,8,rgb(0x471121));
+    DrawEllipse(eye,y-5,7,4,rgb(0xe5ad8a));
+    box(eye-side*3-2,y-9,4,8,black);
+    box(eye-3,y+1,3,12,0x8d1c32);
+    box(cut+(side<0?-17:0),y+15-swallow/2,17,5+swallow,0x451221);
+    for (int i=0;i<3;++i) box(cut+side*(3+i*5)-2,y+15-swallow/2,4,3,0xe9ac89);
+}
+
+void nervePassage(int x,int side,float t) {
+    column(x,265,side);
+    float emerge=ramp(t,1.12f,.62f);
+    float pulse=side<0 ? ramp(t,.22f,.23f)-ramp(t,.78f,.23f)
+                       : ramp(t,1,.3f)-ramp(t,1.65f,.36f);
+    int y=side<0 ? 310+int(108*ramp(t,.28f,.73f)) : 411-int(53*emerge);
+    int radius=int(23*pulse);
+    if (radius>0) {
+        DrawEllipse(x,y,radius+4,radius+6,rgb(0x420d20));
+        DrawEllipse(x,y,radius,radius+3,rgb(0x992336));
+        DrawEllipse(x-3,y-3,radius*.68f,radius*.8f,rgb(0xcd5256));
+        box(x-6,y-7,5,3,0xef9a73);
+    }
+    if (side>0 && emerge>0) {
+        int jaw=int(10*(ramp(t,1.69f,.22f)-ramp(t,1.93f,.24f)));
+        int throat=int(25*ramp(t,2.03f,.36f));
+        if (throat>0 && throat<25)
+            DrawEllipse(x-9,366+throat,9,8,rgb(0xd58373));
+        BeginScissorMode(x-33,284,66,110);
+        severedFace(x,side,420-int(81*emerge),jaw);
+        EndScissorMode();
+    }
+    band(x,395);
+    box(x-21,416,42,5,black);
+}
+
+void turnHood(int x,int y,int side,int row,int order,float time) {
+    float local=time-.3f-order*.39f;
+    int frame=local<0 ? 0 : local<.19f ? 1 : 2;
+    DrawEllipse(x,y,24,22,rgb(black));
+    int tilt=(row==0 ? 1 : -1)*frame*2;
+    if (frame==1) {
+        for (int i=-15;i<17;++i) {
+            int w=17-i*i/24;
+            box(x-w,y+i,w*2,1,0x50465d);
+            if (i>-8) box(x-w+4,y+i,2*w-8,1,black);
+        }
+    } else {
+        carvedHood(x,y,frame==0 ? side : -side);
+    }
+    if (frame!=2) return;
+    int a=x-side*6,b=y+tilt;
+    DrawEllipse(a,b,12,9,rgb(black));
+    if (order==3) {
+        for (int i=-3;i<=3;++i) {
+            box(a+3*i-1,b-3,2,7,0xe5c6a1);
+            box(a+3*i-1,b,2,1,0x916458);
+        }
+    } else {
+        DrawEllipse(a,b,7,4,rgb(0xb17c6a));
+        box(a-side*3-2,b-3,4,7,black);
+    }
 }
 
 void nerve(int x,int side) {
@@ -354,7 +433,7 @@ void nerve(int x,int side) {
     }
 }
 
-void ribs(int x,int side) {
+void ribs(int x,int side,bool facingOut) {
     for (int i=0;i<6;++i) {
         int y=232+40*i;
         for (int layer=0;layer<3;++layer) {
@@ -371,7 +450,7 @@ void ribs(int x,int side) {
         int y=i==0?top+10:bottom-222;
         int b=y+68+(2*i+side)*3;
         DrawEllipse(x,b,19,17,rgb(black));
-        carvedHood(x,b,-side);
+        carvedHood(x,b,facingOut ? side : -side);
     }
     stoneBlock(x-24,cy+10,48,18);
     candles(x,cy+10);
@@ -380,15 +459,15 @@ void ribs(int x,int side) {
             box(x+i*4-2+j/2,cy+15+j*2,4-j,2,0xeac098);
 }
 
-void sideWalls(int floor) {
+void sideWalls(int floor,float eventTime) {
     for (int side : {-1,1}) {
         int x=side<0?left/2:right+(width-right)/2;
         BeginScissorMode(side<0?0:right,top,left,int(room.height));
         box(x-30,225,60,255,black);
         if (floor==2) {
             if (side<0) {
-                pool(x,282,false);
-                pool(x,430,true);
+                pool(x,282,false,eventTime);
+                pool(x,430,true,eventTime);
                 stoneBlock(x-30,345,60,24);
                 candles(x,345);
             } else {
@@ -396,8 +475,8 @@ void sideWalls(int floor) {
             }
         } else if (floor==3) {
             nerve(x,side);
-        } else if (floor==4) {
-            ribs(x,side);
+        } else if (floor==4 || floor==5) {
+            ribs(x,side,floor==4);
         }
         EndScissorMode();
     }
@@ -440,24 +519,184 @@ void load() {
     BeginTextureMode(scenery);
     paint();
     EndTextureMode();
+    // Only the four faces change, and only after the battle.
+    ribHall=LoadRenderTexture(width,height);
+    if (IsRenderTextureValid(ribHall)) {
+        BeginTextureMode(ribHall);
+        paint();
+        sideWalls(4,0);
+        EndTextureMode();
+    }
 }
 
 void unload() {
+    if (IsRenderTextureValid(ribHall)) UnloadRenderTexture(ribHall);
     if (IsRenderTextureValid(scenery)) UnloadRenderTexture(scenery);
 }
 
-void backdrop(int floor) {
+void rewardWalls(int floor,float time,bool leftFirst) {
+    for (int side : {-1,1}) {
+        if (floor==3) {
+            nervePassage(cx+side*503,side,time);
+        } else if (floor==4) {
+            int first=(side<0)==leftFirst ? 0 : 2;
+            for (int i=0;i<2;++i) {
+                int y=(i==0 ? top+10 : bottom-222)+68+(2*i+side)*3;
+                turnHood(side<0 ? left/2 : right+(width-right)/2,y,side,i,first+i,time);
+            }
+        }
+    }
+}
+
+void backdrop(int floor,float eventTime) {
+    if (floor==4 && IsRenderTextureValid(ribHall)) {
+        DrawTextureRec(ribHall.texture,{0,0,float(width),-float(height)},{0,0},WHITE);
+        return;
+    }
     if (IsRenderTextureValid(scenery))
         DrawTextureRec(scenery.texture,{0,0,float(width),-float(height)},{0,0},WHITE);
     else paint();
-    if (floor>1) sideWalls(floor);
+    if (floor>1) sideWalls(floor,eventTime);
 }
 
-void doorway(float openness, int look, float time) {
-    portal(top-92,false,openness,look,time);
+void doorway(float openness, int look, float time, float tears) {
+    portal(top-92,false,openness,look,time,tears);
 }
 
 void exitGate() {
     portal(240,true,0,0,0);
+}
+
+void sigil(int centerX,int centerY,float open,int look,int scale) {
+    auto pixel=[=](int x,int y,int w,int h,int color) {
+        box(centerX+x*scale,centerY+y*scale,w*scale,h*scale,color);
+    };
+    for (int i=-22;i<=22;++i) {
+        int h=15-i*i*15/484;
+        int y=int((1-open)*h*.54f), r=int(open*h);
+        int x=i*2;
+        pixel(x,y-r-6,2,r*2+11,0x2d0c19);
+        pixel(x,y-r-5,2,3,0xb23f4c);
+        pixel(x,y+r+2,2,2,0x8a2736);
+        if (r==0) continue;
+        pixel(x,y-r,2,r*2,0xb93942);
+        pixel(x,y-r+2,2,std::max(0,2*r-5),0xe2695a);
+        int d=std::abs(i-look);
+        if (scale>1 && r>5) {
+            pixel(x,y-r+3,2,r-4,0xee8367);
+            if (std::abs(i)%5==1) pixel(x,y+r-5,1,4,0xc24647);
+            if (d==7) pixel(x,y-r,2,r*2,0x751829);
+        }
+        if (d<7) pixel(x,y-r,2,2*r,0x9c152b);
+        if (scale>1 && d<7 && r>9)
+            pixel(x,y-r+2,2,3+d%3,0xcb3541);
+        if (d<3) pixel(x,y-r+d*2,2,std::max(0,2*r-d*4),black);
+        if (d==3 && i<look && r>8) pixel(x,y-7,3,4,0xffd59a);
+    }
+}
+
+void title(float open,int look) {
+    backdrop(1);
+    box(0,0,width,height,black,212);
+    DrawCircleGradient(cx,230,460,rgb(0x992039,120),rgb(black,0));
+    for (int side : {-1,1}) {
+        for (int i=0;i<4;++i) column(cx+side*472,192*i-32,i);
+        for (int i=0;i<15;++i) {
+            int x=cx+side*(258-i*18);
+            int y=34+(14-i)*(14-i);
+            stoneBlock(x-24,y,48,44);
+            box(x-9,y+40,18,3,0x916142);
+        }
+        for (int i=0;i<4;++i) stoneBlock(cx+side*262-24,250+34*i,48,36);
+        for (int i=0;i<31;++i) {
+            int x=cx+side*(402-7*i), y=10*i-6-i*i/12;
+            int w=i%2 ? 8 : 16;
+            box(x-w/2-2,y-2,w+4,20,black);
+            box(x-w/2,y,w,16,0x915941);
+            box(x-w/2,y,4,6,0xe5ad74);
+            if (w==16) box(x-4,y+3,8,10,black);
+        }
+        for (int i=0;i<3;++i) {
+            int x=cx+side*(210+60*i), y=370-i%2*34;
+            if (i==1) stoneBlock(x-30,y+30,60,34);
+            stoneBlock(x-30,y,60,30);
+            candles(x,y);
+        }
+        for (int i=0;i<9;++i) {
+            int x=cx+side*(30+17*i);
+            int y=229+60-i*i/2;
+            box(x-2,y,4,36-i*3,0x72172c);
+            box(x,y,2,21-i*2,0xbe3840);
+        }
+    }
+    for (int i=0;i<3;++i) stoneBlock(cx-216-i*16,368+i*10,432+i*32,14);
+    for (int i=0;i<36;++i) {
+        float a=i*PI/18;
+        DrawRing({float(cx),219},151,153,i*10.f,i*10.f+8,4,rgb(0x986043));
+        DrawPoly({cx+162*std::cos(a),219+162*std::sin(a)},4,i%3 ? 3.f : 6.f,0,rgb(0xc7905a));
+    }
+    sigil(cx,219,open,look,4);
+    if (open>0.5f) {
+        box(cx-3,279,6,54,0xa11229);
+        box(cx,283,2,37,0xe53936);
+        box(cx-3,343,6,9,0xe53936);
+    }
+}
+
+// A separate miniature stays alive after the defeated enemies are released.
+void reflection(int x,int y,float time) {
+    DrawCircleGradient(x,y,96,rgb(0x98172b,138),rgb(black,0));
+    for (int s : {-1,1}) {
+        for (int i=0;i<5;++i)
+            stoneBlock(x+s*(46-10*i)-8,y-78+(4-i)*(4-i)*2,18,18);
+        for (int i=0;i<5;++i) stoneBlock(x+s*46-8,y-32+i*16,18,18);
+        if (time<2.1f) candles(x+s*60,y+45);
+    }
+    for (int i=0;i<4;++i) stoneBlock(x-56-i*6,y+45+i*8,112+i*12,13);
+    float walk=ramp(time,.36f,1.68f);
+    float bite=ramp(time,2.06f,.68f);
+    int a=x-29+int(29*walk);
+    int step=walk>0 && walk<1 ? int(5*std::sin(walk*PI*6)) : 0;
+    int b=y+22-int(44*walk)-std::abs(step)/2;
+    DrawEllipse(x,y-15,36,48,rgb(black));
+    DrawEllipse(a,b+23,15,3,rgb(0x361222));
+    for (int s : {-1,1}) {
+        box(a+s*step-2,b+9,5,11,0x506580);
+        box(a+s*step-2,b+18,7,4,0x8497a8);
+    }
+    for (int i=0;i<12;++i) {
+        int w=5+i/2;
+        box(a-w,b-8+i*2,2*w,2,0x263247);
+        box(a-w,b-8+i*2,3,2,0x657f93);
+    }
+    box(a-5,b-6,13,9,black);
+    box(a+3,b-4,3,3,0x42ffda);
+    box(a+9,b+7,17,2,0xbfe7df);
+    box(a+11,b+4,2,8,0xd29a63);
+    for (int i=-5;i<=5;++i) {
+        int h=43-i*i;
+        int length=6+int((h-5)*bite);
+        for (int s : {-1,1}) {
+            int root=y-15+s*h;
+            int gum=std::max(3,length-12);
+            for (int j=0;j<length;++j) {
+                int w=j<gum ? 7 : 1+6*(length-j)/(length-gum);
+                int color=j<gum-3 ? 0x72142b : j<gum ? 0xb8424b :
+                          j<gum+3 ? 0xc38873 : 0xf1c797;
+                box(x+6*i-w/2,root-s*j,w,1,color);
+            }
+        }
+    }
+    if (time>=2.8f) {
+        float light=ramp(time,2.8f,.64f);
+        sigil(x,y-15,light,0,1);
+        for (int side : {-1,1}) {
+            int wick=x+side*16;
+            box(wick-2,y-16,4,10,0x8a4328);
+            DrawCircleGradient(wick,y-20,18,rgb(0xff872a,int(140*light)),rgb(black,0));
+            box(wick-2,y-15-int(8*light),4,int(8*light),0xffb64b);
+            box(wick-1,y-19,2,4,0xffdf8c);
+        }
+    }
 }
 }

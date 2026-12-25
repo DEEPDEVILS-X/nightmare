@@ -7,6 +7,7 @@ add_subdirectory(third_party/raylib)
 
 add_executable(nightmare src/main.cpp src/Shrine.cpp src/Shrine.h src/Player.cpp src/Player.h src/Balance.h
     src/Watcher.cpp src/Watcher.h
+    src/Interface.cpp src/Interface.h
     src/Hunter.cpp src/Hunter.h
     src/EnemyArt.cpp src/EnemyArt.h
     src/Weapon.cpp src/Weapon.h src/Enemy.cpp src/Enemy.h src/Room.h src/Upgrade.h src/PixelArt.h)
