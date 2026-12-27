@@ -21,8 +21,8 @@ inline void bricks(int floor,float eventTime) {
     if (floor == 5) Watcher::hall();
 }
 
-inline void frame(int floor, float openness, int look, float time, float eventTime) {
-    if (floor <= 4) Shrine::doorway(openness, look, time, floor==1 ? eventTime : -1.f);
+inline void frame(int floor, bool unlocked, int look, float time, float eventTime) {
+    if (floor <= 4) Shrine::doorway(unlocked, look, time, floor==1 ? eventTime : -1.f);
 }
 
 inline void gate() {

@@ -1,13 +1,26 @@
 #pragma once
 #include "raylib.h"
 #include <array>
+#include <algorithm>
 
 namespace Balance {
 constexpr int width = 1280;
 constexpr int height = 720;
 constexpr int targetFPS = 60;
 constexpr float maxFrameTime = 0.05f;
-constexpr Rectangle room{60, 92, width - 120, height - 152};
+constexpr float roomSide = 568;
+constexpr Rectangle room{(width - roomSide) / 2, 92, roomSide, roomSide};
+constexpr Vector2 roomPoint(float u, float v) {
+    return {room.x + u * room.width, room.y + v * room.height};
+}
+constexpr bool insideRoom(Vector2 p, float r) {
+    return p.x >= room.x + r && p.x <= room.x + room.width - r &&
+           p.y >= room.y + r && p.y <= room.y + room.height - r;
+}
+inline Vector2 clampCenter(Vector2 p, float r) {
+    return {std::clamp(p.x, room.x + r, room.x + room.width - r),
+            std::clamp(p.y, room.y + r, room.y + room.height - r)};
+}
 constexpr float radius = 18;
 constexpr int maxHealth = 100;
 constexpr float walkSpeed = 220;
@@ -16,7 +29,7 @@ constexpr float rollDuration = 0.18f;
 constexpr float rollCooldown = 1.2f;
 constexpr int enemyHealth = 90;
 constexpr float enemyRadius = 23;
-constexpr Vector2 playerSpawn{room.x + room.width / 2, room.y + room.height / 2};
+constexpr Vector2 playerSpawn = roomPoint(0.5f, 0.5f);
 constexpr float entryProtection = 0.75f;
 struct Floor {
     int chasers;
@@ -31,7 +44,8 @@ constexpr std::array<Floor, 5> floors{{
     {0, 0, true}
 }};
 constexpr std::array<Vector2, 4> spawnPoints{{
-    {210, 220}, {1070, 515}, {1070, 220}, {210, 515}
+    roomPoint(0.20f, 0.20f), roomPoint(0.80f, 0.80f),
+    roomPoint(0.80f, 0.20f), roomPoint(0.20f, 0.80f)
 }};
 constexpr bool validFloors() {
     for (Floor floor : floors) {
@@ -47,8 +61,9 @@ constexpr bool validFloors() {
 }
 static_assert(validFloors(), "Each floor needs one spawn point per enemy");
 constexpr int enemyDamage = 10;
-constexpr Vector2 bossSpawn{1000, 376};
+constexpr Vector2 bossSpawn = spawnPoints[2];
 constexpr float bossRadius = 42;
+static_assert(insideRoom(playerSpawn, radius) && insideRoom(bossSpawn, bossRadius));
 constexpr int bossHealth = 360;
 constexpr int bossDamage = 15;
 constexpr float dashWarning = 0.8f;

@@ -3,6 +3,7 @@
 #include "raymath.h"
 #include <algorithm>
 #include <cmath>
+#include <cassert>
 
 using namespace Balance;
 
@@ -26,7 +27,7 @@ void Chaser::update(float dt, Player& player, std::vector<Shot>&) {
         face(player.position());
         if (distance > stopDistance + 0.001f) {
             float step = std::min(chaseSpeed * dt, distance - stopDistance);
-            center = Vector2Add(center, Vector2Scale(aim, step));
+            center = clampCenter(Vector2Add(center, Vector2Scale(aim, step)), hitRadius);
         } else {
             phase = Phase::Windup;
             timer = windup;
@@ -73,7 +74,8 @@ void Boss::lockDash(Vector2 playerPosition) {
     if (aim.x < 0) distance = std::min(distance, (room.x + hitRadius - center.x) / aim.x);
     if (aim.y > 0) distance = std::min(distance, (room.y + room.height - hitRadius - center.y) / aim.y);
     if (aim.y < 0) distance = std::min(distance, (room.y + hitRadius - center.y) / aim.y);
-    destination = Vector2Add(center, Vector2Scale(aim, std::max(0.0f, distance)));
+    destination = clampCenter(Vector2Add(center, Vector2Scale(aim, std::max(0.0f, distance))), hitRadius);
+    assert(insideRoom(destination, hitRadius));
     state = State::WarnDash;
     timer = dashWarning;
     dashHit = false;

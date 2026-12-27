@@ -1,5 +1,6 @@
 #include "Interface.h"
 #include "Room.h"
+#include "Layout.h"
 #include "PixelArt.h"
 
 namespace Art::UI {
@@ -46,55 +47,57 @@ void health(int x,int y,int w,int hp,int maxHp) {
     for (int i=1;i<10;++i) DrawRectangle(x+w*i/10,y,2,14,Fade(night,0.72f));
 }
 
-void heart() {
+void heart(int x,int y) {
     constexpr const char* rows[]={
         "      r  r  r  ","      hrrhrrs  ","   sr rhrsss   ","   shrrrs  rr  ",
         "    srrs rhrss ","   rrssshrs  s ","  rhsrrrsrrss  "," rhrrssrrhrrrs ",
         " rhrrrsrrrsrrs "," rrrrssrrrsrss "," srrsrshrrsrss ","  srsrrhrrrss  ",
         "   ssrrhrrss   ","    ssrrrss    ","     ssrrs     ","       ss      "};
-    DrawCircle(61,43,35,night);
-    DrawRing({61,43},30,33,0,360,16,brass);
+    DrawCircle(x,y,35,night);
+    DrawRing({float(x),float(y)},30,33,0,360,16,brass);
     for (int i=0;i<8;++i)
-        diamond(61+int(32*std::cos(i*PI/4)),43+int(32*std::sin(i*PI/4)),4,gold);
+        diamond(x+int(32*std::cos(i*PI/4)),y+int(32*std::sin(i*PI/4)),4,gold);
     for (int j=0;j<16;++j)
         for (int i=0;rows[j][i];++i) {
             char c=rows[j][i];
-            if (c!=' ') DrawRectangle(37+i*3,19+j*3,3,3,
+            if (c!=' ') DrawRectangle(x-24+i*3,y-24+j*3,3,3,
                 c=='r' ? red : c=='s' ? Color{116,14,37,255} : Color{255,111,110,255});
         }
 }
 
-void weapon(bool bow) {
-    plaque(742,18,50,50);
+void weapon(int x,int y,bool bow,bool active) {
+    plaque(x,y,50,50,active ? panel : night);
+    auto point=[=](int dx,int dy){return Vector2{float(x+dx),float(y+dy)};};
     if (bow) {
-        DrawRing({754,55},28,32,270,360,12,brass);
-        DrawLineEx({754,25},{784,55},2,bone);
-        DrawLineEx({751,59},{781,29},3,mint);
-        DrawRectangle(776,28,7,6,mint);
+        DrawRing(point(12,37),28,32,270,360,12,brass);
+        DrawLineEx(point(12,7),point(42,37),2,bone);
+        DrawLineEx(point(9,41),point(39,11),3,mint);
+        DrawRectangle(x+34,y+10,7,6,mint);
     } else {
-        DrawLineEx({754,56},{781,29},6,mint);
-        DrawLineEx({760,48},{781,27},2,bone);
-        DrawLineEx({752,42},{768,58},4,brass);
-        diamond(752,58,4,gold);
+        DrawLineEx(point(12,38),point(39,11),6,mint);
+        DrawLineEx(point(18,30),point(39,9),2,bone);
+        DrawLineEx(point(10,24),point(26,40),4,brass);
+        diamond(x+10,y+40,4,gold);
     }
+    DrawText(bow ? "BOW" : "SWORD",x+68,y+14,22,active ? mint : brass);
+    if (active) diamond(x+202,y+25,7,mint);
 }
 
-void roll(float cooldown,float delay) {
+void roll(int x,int y,float cooldown,float delay) {
     float ready=std::clamp(1-cooldown/delay,0.f,1.f);
-    plaque(956,18,50,50);
-    DrawRing({981,43},18,21,0,360,32,shade);
-    if (ready>0) DrawRing({981,43},18,21,-90,-90+360*ready,32,mint);
-    DrawCircle(987,35,4,bone);
-    DrawLineEx({984,39},{975,46},5,bone);
-    DrawLineEx({975,45},{983,48},4,bone);
-    DrawLineEx({983,47},{980,55},3,bone);
-    DrawLineEx({976,45},{969,52},3,bone);
-    DrawRectangle(970,38,9,2,bone);
-    plaque(1016,22,226,42);
+    Vector2 p{float(x+25),float(y+25)};
+    DrawRing(p,18,21,0,360,32,shade);
+    if (ready>0) DrawRing(p,18,21,-90,-90+360*ready,32,mint);
+    DrawCircle(x+31,y+17,4,bone);
+    auto point=[=](int dx,int dy){return Vector2{float(x+dx),float(y+dy)};};
+    DrawLineEx(point(28,21),point(19,28),5,bone);
+    DrawLineEx(point(19,27),point(27,30),4,bone);
+    DrawLineEx(point(27,29),point(24,37),3,bone);
+    DrawLineEx(point(20,27),point(13,34),3,bone);
+    DrawRectangle(x+14,y+20,9,2,bone);
     DrawText(cooldown>0 ? TextFormat("ROLL  %.2f s",cooldown) : "ROLL  READY",
-             1030,32,22,cooldown>0 ? bone : mint);
+             x+64,y+15,20,cooldown>0 ? bone : mint);
 }
-
 const char* upgradeLabel(Upgrade choice) {
     switch (choice) {
     case Upgrade::Damage: return TextFormat("BOTH WEAPONS  +%d DMG", damageBonus);
@@ -120,38 +123,35 @@ const char* resultText(Upgrade choice, const RunStats& stats) {
 }
 
 void stats(const RunStats& s) {
-    plaque(200,556,880,58);
-    center(TextFormat("SWORD %d   RANGE %.0f      BOW %d x %d      SPEED %.0f      ROLL %.2f s",
-                      s.sword,s.reach,s.arrow,s.arrows,s.speed,s.rollDelay),575,20);
+    plaque(376,552,528,72);
+    center(TextFormat("SWORD %d   RANGE %.0f   BOW %d x %d",s.sword,s.reach,s.arrow,s.arrows),565,18);
+    center(TextFormat("SPEED %.0f      ROLL %.2f s",s.speed,s.rollDelay),592,18);
 }
 
 void rewards(const Room& game,float eventTime) {
-    center("CHOOSE ONE UPGRADE",135,34);
-    DrawText("KEY",248,192,16,gold);
-    DrawText("UPGRADE",340,192,16,gold);
-    DrawText("AFTER UPGRADE",752,192,16,gold);
+    center("CHOOSE ONE UPGRADE",135,30);
     for (int i=0;i<3;++i) {
         Upgrade choice=game.offers[i];
         RunStats preview=game.player.attributes();
         preview.apply(choice);
-        int y=219+i*104;
-        plaque(208,y,864,82,panel);
-        plaque(235,y+15,62,52);
-        DrawText(TextFormat("[%d]",i+1),248,y+28,24,mint);
-        DrawText(upgradeLabel(choice),340,y+29,22,bone);
-        DrawRectangle(728,y+14,2,54,shade);
-        DrawText(resultText(choice,preview),752,y+29,22,gold);
+        int y=196+i*112;
+        plaque(376,y,528,94,panel);
+        plaque(397,y+20,62,52);
+        DrawText(TextFormat("[%d]",i+1),410,y+33,24,mint);
+        DrawText(upgradeLabel(choice),484,y+17,20,bone);
+        DrawText(resultText(choice,preview),484,y+53,20,gold);
     }
     if (game.floorNumber==3 || game.floorNumber==4) {
         Shrine::rewardWalls(game.floorNumber,eventTime,game.player.position().x>=playerSpawn.x);
-    } else for (int x : {137,1143}) {
-        diamond(x,364,56,shade);
-        diamond(x,364,53,night);
-        Shrine::sigil(x,364,0,0,1);
+    } else {
+        for (int x : {152,1130}) {
+            diamond(x,596,56,shade);
+            diamond(x,596,53,night);
+            Shrine::sigil(x,596,0,0,1);
+        }
     }
     stats(game.player.attributes());
 }
-
 void prompt(const char* text,int y,int w) {
     plaque((width-w)/2,y,w,54);
     center(text,y+14,24,mint);
@@ -171,36 +171,56 @@ void title(float open,int look) {
 
 void hud(const Room& game) {
     const Player& player=game.player;
-    const RunStats& s=player.attributes();
-    plaque(69,15,230,56);
-    DrawText(TextFormat("HP  %d / %d",player.health(),s.maxHp),104,21,22,bone);
-    health(101,48,186,player.health(),s.maxHp);
-    heart();
-    plaque(378,22,176,42);
-    DrawText(TextFormat("FLOOR  %d / %d",game.floorNumber,Room::floorCount),390,33,22,bone);
-    weapon(player.usingBow());
-    DrawText(player.weaponName(),808,31,24,bone);
-    roll(player.cooldown(),s.rollDelay);
-    if (game.screen!=Screen::Battle) return;
-    if (floors[game.floorNumber-1].boss) {
-        const Enemy& boss=*game.combat.enemies.front();
-        center(TextFormat("THE WATCHER    %d / %d",boss.hp,bossHealth),664,20);
-        plaque(256,690,768,22);
-        health(260,694,760,boss.hp,bossHealth);
-    } else {
-        plaque(100,670,1080,40);
-        center("WASD  MOVE      MOUSE  AIM      LMB  ATTACK      Q  SWITCH      RMB  ROLL      ESC  PAUSE",681,18);
+    const auto& s=player.attributes();
+    DrawRectangleRec(Layout::minimap,night);
+    int x=int(Layout::hp.x), y=int(Layout::hp.y);
+    plaque(x,y,int(Layout::hp.width),int(Layout::hp.height));
+    heart(x+41,y+40);
+    DrawText(TextFormat("HP %d / %d",player.health(),s.maxHp),x+84,y+15,18,bone);
+    health(x+84,y+46,156,player.health(),s.maxHp);
+    const auto bag=Layout::inventory;
+    plaque(int(bag.x),int(bag.y),int(bag.width),int(bag.height));
+    DrawText("POTIONS     --",int(bag.x)+24,int(bag.y)+14,20,brass);
+
+    const auto status=Layout::status;
+    x=int(status.x); y=int(status.y);
+    plaque(x,y,int(status.width),int(status.height));
+    DrawText(TextFormat("FLOOR  %d / %d",game.floorNumber,Room::floorCount),x+20,y+20,24,bone);
+    DrawText("VISITED  1 / 1",x+20,y+58,18,gold);
+    DrawRectangle(x+16,y+92,220,2,shade);
+    weapon(x+18,y+112,false,!player.usingBow());
+    weapon(x+18,y+180,true,player.usingBow());
+    roll(x+18,y+248,player.cooldown(),s.rollDelay);
+    DrawRectangle(x+16,y+318,220,2,shade);
+    DrawText("OBJECTIVE",x+20,y+341,18,gold);
+    const Boss* boss=nullptr;
+    for (const auto& enemy : game.combat.enemies) {
+        if (enemy->hp<=0) continue;
+        boss=dynamic_cast<const Boss*>(enemy.get());
+        if (boss) break;
     }
+    const char* goal=boss ? "SLAY THE WATCHER" : "CLEAR THE ROOM";
+    if (game.screen==Screen::Reward) goal="PICK AN UPGRADE";
+    if (game.screen==Screen::Cleared) goal="ENTER THE GATE";
+    if (game.screen==Screen::Victory) goal="VICTORY";
+    if (game.screen==Screen::Defeat) goal="DEFEAT";
+    DrawText(goal,x+20,y+377,18,bone);
+
+    if (game.screen==Screen::Battle && boss) {
+        const auto bar=Layout::bossBar;
+        plaque(int(bar.x),int(bar.y),int(bar.width),int(bar.height));
+        health(int(bar.x)+6,int(bar.y)+7,int(bar.width)-12,boss->hp,bossHealth);
+        DrawText(TextFormat("WATCHER  %d/%d",boss->hp,bossHealth),142,684,18,bone);
+        DrawText("RMB  ROLL   ESC  PAUSE",938,684,16,mint);
+    } else if (game.screen==Screen::Battle) {
+        center("WASD  MOVE     LMB  ATTACK     Q  SWITCH     RMB  ROLL     ESC  PAUSE",685,18);
+    } else if (game.screen==Screen::Reward) center("[1]   [2]   [3]    CHOOSE",685,18,mint);
+    else if (game.screen==Screen::Cleared) center("[E]   NEXT FLOOR",685,18,mint);
 }
 
 void overlay(const Room& game,float time,float open,int look) {
-    DrawRectangleRec(room,Fade(night,0.94f));
-    DrawRectangleLinesEx({room.x+12,room.y+12,room.width-24,room.height-24},2,shade);
-    for (int x : {74,1206}) for (int y : {106,646}) {
-        diamond(x,y,12,brass);
-        diamond(x,y,8,night);
-        diamond(x,y,4,gold);
-    }
+    const auto bounds=Layout::overlay;
+    plaque(int(bounds.x),int(bounds.y),int(bounds.width),int(bounds.height));
     if (game.screen==Screen::Paused) {
         Shrine::sigil(640,226,open,look,2);
         center("PAUSED",307,48);
@@ -211,14 +231,14 @@ void overlay(const Room& game,float time,float open,int look) {
         rewards(game,time);
     } else if (game.screen==Screen::Cleared) {
         Upgrade chosen=game.offers[game.selected];
-        center(upgradeLabel(chosen),138,30,gold);
+        center(upgradeLabel(chosen),138,24,gold);
         center(resultText(chosen,game.player.attributes()),185,24);
         gate();
         prompt(TextFormat("[ E ]   ENTER FLOOR %d",game.floorNumber+1),489,392);
         stats(game.player.attributes());
     } else {
         bool lost=game.screen==Screen::Defeat;
-        if (!lost) Shrine::reflection(1072,375,time);
+        if (!lost) Shrine::reflection(1126,612,time);
         Shrine::sigil(640,216,open,look,2);
         center(lost ? "DEFEAT" : "VICTORY",289,58,lost ? Color{255,99,95,255} : gold);
         rule(378,246);

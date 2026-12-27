@@ -2,6 +2,7 @@
 #include "Player.h"
 #include <algorithm>
 #include <random>
+#include <cassert>
 
 enum class Screen { Title, Battle, Paused, Reward, Cleared, Victory, Defeat };
 
@@ -97,11 +98,16 @@ private:
     void loadFloor() {
         combat = Combat{};
         const auto floor = Balance::floors[floorNumber - 1];
+        // All four corners are equally far from the current central entrance.
+        // Keep the table order for ties, with the Boss in the northeast.
         if (floor.boss) combat.enemies.push_back(std::make_unique<Boss>(player.position()));
         for (int i = 0; i < floor.chasers; ++i)
             combat.enemies.push_back(std::make_unique<Chaser>(Balance::spawnPoints[i]));
         for (int i = 0; i < floor.shooters; ++i)
             combat.enemies.push_back(std::make_unique<Shooter>(Balance::spawnPoints[floor.chasers + i]));
+        assert(Balance::insideRoom(player.position(), Balance::radius));
+        for (const auto& enemy : combat.enemies)
+            assert(Balance::insideRoom(enemy->center, enemy->hitRadius));
         combat.update(0, player);
         screen = Screen::Battle;
     }

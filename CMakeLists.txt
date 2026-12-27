@@ -8,7 +8,7 @@ add_subdirectory(third_party/raylib)
 add_executable(nightmare src/main.cpp src/Shrine.cpp src/Shrine.h src/Player.cpp src/Player.h src/Balance.h
     src/Viewport.h src/WindowFit.h src/WindowFit.cpp
     src/Watcher.cpp src/Watcher.h
-    src/Interface.cpp src/Interface.h
+    src/Interface.cpp src/Interface.h src/Layout.h
     src/Hunter.cpp src/Hunter.h
     src/EnemyArt.cpp src/EnemyArt.h
     src/Weapon.cpp src/Weapon.h src/Enemy.cpp src/Enemy.h src/Room.h src/Upgrade.h src/PixelArt.h)
@@ -21,3 +21,9 @@ target_include_directories(viewport_tests PRIVATE src)
 target_compile_features(viewport_tests PRIVATE cxx_std_17)
 target_link_libraries(viewport_tests PRIVATE raylib)
 add_test(NAME viewport COMMAND viewport_tests)
+
+add_executable(room_tests tests/RoomTests.cpp src/Player.cpp src/Enemy.cpp src/Weapon.cpp)
+target_include_directories(room_tests PRIVATE src)
+target_compile_features(room_tests PRIVATE cxx_std_17)
+target_link_libraries(room_tests PRIVATE raylib)
+add_test(NAME square_room COMMAND room_tests)

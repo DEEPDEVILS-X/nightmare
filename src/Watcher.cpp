@@ -111,18 +111,21 @@ void lid(int x,int y,float open,Vector2 gaze,float turn,float pupil,Color iris) 
 
 void hall() {
     // Continue the engraved rings into the paving joints.
+    const auto& bounds=Balance::room;
+    BeginScissorMode(int(bounds.x),int(bounds.y),int(bounds.width),int(bounds.height));
     DrawRectangleRec(Balance::room,Color{12,4,21,66});
     for (int i=0;i<96;++i) {
         float a=i*PI/48;
         auto point=[a](float r,float twist) {
             return Vector2{Balance::playerSpawn.x+r*std::cos(a+twist),
-                           Balance::playerSpawn.y+0.62f*r*std::sin(a+twist)};
+                           Balance::playerSpawn.y+r*std::sin(a+twist)};
         };
         Vector2 mid=point(200,0);
         DrawLineEx(point(70+i%5*16.f,-0.09f),mid,2,Color{24,8,20,91});
         DrawLineEx(mid,point(257+i%7*24.f,0.12f),2,Color{24,8,20,86});
         if (i%3==0) DrawLineEx(mid,point(274,0.06f),2,Color{129,61,60,95});
     }
+    EndScissorMode();
     wallEye();
 }
 

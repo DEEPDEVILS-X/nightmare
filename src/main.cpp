@@ -165,8 +165,8 @@ void drawWarning(const Enemy& enemy) {
         Vector2 offset{-enemy.aim.y*shotRadius,enemy.aim.x*shotRadius};
         for (float sign : {-1.f,1.f}) {
             Vector2 edge = Vector2Add(p,Vector2Scale(offset,sign));
-            if (locked) border(edge,Vector2Add(edge,Vector2Scale(enemy.aim,width+height)),3,fire);
-            else for (int d=24;d<width+height;d+=30)
+            if (locked) border(edge,Vector2Add(edge,Vector2Scale(enemy.aim,room.width+room.height)),3,fire);
+            else for (int d=24;d<room.width+room.height;d+=30)
                 border(Vector2Add(edge,Vector2Scale(enemy.aim,float(d))),
                            Vector2Add(edge,Vector2Scale(enemy.aim,float(d+15))),2,ember);
         }
@@ -283,6 +283,7 @@ void drawCombat(const Combat& combat) {
         int x = std::clamp(int(p.x),int(room.x)+36,int(room.x+room.width)-36);
         int y = int(p.y)-33;
         if (y < room.y+22) y = int(p.y)+47;
+        y = std::clamp(y,int(room.y)+20,int(room.y+room.height)-7);
         DrawRectangle(x-35,y-2,70,9,ink);
         DrawRectangle(x-33,y,66*enemy->hp/enemyHealth,5,color);
         const char* hp = TextFormat("%d",enemy->hp);
@@ -307,7 +308,7 @@ void drawRoom(const Room& game) {
     drawCombat(game.combat);
     drawPlayer(player,game.combat);
     EndScissorMode();
-    frame(game.floorNumber, visuals.open, visuals.look(), visuals.time, visuals.eventTime);
+    frame(game.floorNumber, game.screen == Screen::Cleared, visuals.look(), visuals.time, visuals.eventTime);
 
     UI::hud(game);
 }

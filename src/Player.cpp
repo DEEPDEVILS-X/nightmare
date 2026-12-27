@@ -29,8 +29,7 @@ void Player::faceMouse(Vector2 mouse) {
 void Player::move(Vector2 direction, float distance) {
     using namespace Balance;
     center = Vector2Add(center, Vector2Scale(direction, distance));
-    center.x = std::clamp(center.x, room.x + radius, room.x + room.width - radius);
-    center.y = std::clamp(center.y, room.y + radius, room.y + room.height - radius);
+    center = clampCenter(center, radius);
 }
 
 void Player::update(float dt, Vector2 movement, Vector2 mouse, bool rollPressed, bool mouseValid) {

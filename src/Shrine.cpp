@@ -1,6 +1,7 @@
 #include "Shrine.h"
 #include "Hunter.h"
 #include "Balance.h"
+#include "Layout.h"
 #include <algorithm>
 #include <cmath>
 #include <random>
@@ -232,7 +233,7 @@ void portal(int base, bool cleared, float open, int look, float time, float tear
         stoneBlock(cx-70-i*8,sill+i*5,140+i*16,10);
     sigil(cx,eyeY,open,look,1);
     if (!cleared && tears>=0) {
-        if (open==1) tearsAtDoor(tears);
+        tearsAtDoor(tears);
     } else if (!cleared && open>0) {
         int drop=int(std::fmod(time*20,23.f));
         box(cx-2,eyeY+14,4,10+drop/3,0xa80b23);
@@ -461,17 +462,17 @@ void ribs(int x,int side,bool facingOut) {
 
 void sideWalls(int floor,float eventTime) {
     for (int side : {-1,1}) {
-        int x=side<0?left/2:right+(width-right)/2;
-        BeginScissorMode(side<0?0:right,top,left,int(room.height));
+        int x=Layout::wallX(side);
+        BeginScissorMode(x-Layout::trim/2,top,Layout::trim,int(room.height));
         box(x-30,225,60,255,black);
         if (floor==2) {
             if (side<0) {
-                pool(x,282,false,eventTime);
-                pool(x,430,true,eventTime);
-                stoneBlock(x-30,345,60,24);
-                candles(x,345);
+                pool(x,cy-144,false,eventTime);
+                pool(x,cy+144,true,eventTime);
+                stoneBlock(x-30,cy-72,60,24);
+                candles(x,cy-72);
             } else {
-                for (int i=-1;i<=1;++i) niche(x,352+92*i);
+                for (int y : {cy-188,cy-96,cy+112}) niche(x,y);
             }
         } else if (floor==3) {
             nerve(x,side);
@@ -491,24 +492,26 @@ void paint() {
     BeginScissorMode(left,top,int(room.width),int(room.height));
     paving();
     EndScissorMode();
-    for (int x=left;x<right;x+=40) {
-        stoneBlock(x,top-15,40,15);
-        stoneBlock(x,bottom,40,15);
+    for (int x=left;x<right;) {
+        int span=right-x<56 ? right-x : 40;
+        stoneBlock(x,top-15,span,15);
+        stoneBlock(x,bottom,span,15);
+        x+=span;
     }
     for (int side : {-1,1}) {
-        int x=side<0?left-38:right+38;
+        int x=Layout::wallX(side);
+        BeginScissorMode(x-Layout::trim/2,top,Layout::trim,int(room.height));
         for (int i=0;i<2;++i) {
             int y=i==0?top+10:bottom-222;
             column(x,y,2*i+side);
             candles(x,y+200);
         }
+        EndScissorMode();
         int a=cx+side*304;
         stoneBlock(a-24,top-21,48,20);
         candles(a,top-21);
         for (int i=0;i<6;++i)
             box(a-16+i%3*8,top+4+i*5,27-i*3,2,0xf48235,50-i*7);
-        stoneBlock(x-23,cy+9,46,21);
-        candles(x,cy+9);
     }
 }
 } // namespace
@@ -537,12 +540,12 @@ void unload() {
 void rewardWalls(int floor,float time,bool leftFirst) {
     for (int side : {-1,1}) {
         if (floor==3) {
-            nervePassage(cx+side*503,side,time);
+            nervePassage(Layout::wallX(side)-side*4,side,time);
         } else if (floor==4) {
             int first=(side<0)==leftFirst ? 0 : 2;
             for (int i=0;i<2;++i) {
                 int y=(i==0 ? top+10 : bottom-222)+68+(2*i+side)*3;
-                turnHood(side<0 ? left/2 : right+(width-right)/2,y,side,i,first+i,time);
+                turnHood(Layout::wallX(side),y,side,i,first+i,time);
             }
         }
     }
@@ -551,16 +554,33 @@ void rewardWalls(int floor,float time,bool leftFirst) {
 void backdrop(int floor,float eventTime) {
     if (floor==4 && IsRenderTextureValid(ribHall)) {
         DrawTextureRec(ribHall.texture,{0,0,float(width),-float(height)},{0,0},WHITE);
-        return;
+    } else {
+        if (IsRenderTextureValid(scenery))
+            DrawTextureRec(scenery.texture,{0,0,float(width),-float(height)},{0,0},WHITE);
+        else paint();
+        if (floor>1) sideWalls(floor,eventTime);
     }
-    if (IsRenderTextureValid(scenery))
-        DrawTextureRec(scenery.texture,{0,0,float(width),-float(height)},{0,0},WHITE);
-    else paint();
-    if (floor>1) sideWalls(floor,eventTime);
+    // No lateral connections yet. Reserve the four wall centers with plain stone.
+    for (Rectangle slot : Layout::doorSlots) {
+        int rows=slot.height>slot.width ? 4 : 1;
+        int h=int(slot.height)/rows;
+        for (int i=0;i<rows;++i)
+            stoneBlock(int(slot.x),int(slot.y)+i*h,int(slot.width),h);
+    }
 }
 
-void doorway(float openness, int look, float time, float tears) {
-    portal(top-92,false,openness,look,time,tears);
+void doorway(bool unlocked, int look, float time, float tears) {
+    portal(top-92,false,unlocked ? 1.f : 0.f,look,time,tears);
+    if (!unlocked) {
+        for (int sign : {-1,1}) for (int i=-7;i<=7;++i) {
+            int x=cx+i*8, y=68+sign*i*2;
+            DrawEllipse(x,y,6,4,rgb(0xb49166));
+            DrawEllipse(x,y,4,2,rgb(black));
+        }
+    } else {
+        box(cx-35,66,70,top-66,black);
+        for (int i=0;i<3;++i) box(cx-28-i*5,73+i*7,56+i*10,3,0x98674e);
+    }
 }
 
 void exitGate() {
