@@ -59,13 +59,14 @@ struct Room {
         else if (screen == Screen::Paused) screen = Screen::Battle;
     }
 
-    void update(float dt, Vector2 movement, Vector2 mouse, bool roll, bool swap, bool attack) {
+    void update(float dt, Vector2 movement, Vector2 mouse, bool roll, bool swap, bool attack,
+                bool mouseValid = true) {
         if (screen != Screen::Battle) return;
         dt = std::clamp(dt, 0.0f, Balance::maxFrameTime);
-        player.update(dt, movement, mouse, roll);
+        player.update(dt, movement, mouse, roll && mouseValid, mouseValid);
         if (swap) player.switchWeapon();
         combat.update(dt, player);
-        if (attack) player.attack(combat);
+        if (attack && mouseValid) player.attack(combat);
 
         // Remove defeated enemies only after attacks and collisions have finished.
         auto& enemies = combat.enemies;

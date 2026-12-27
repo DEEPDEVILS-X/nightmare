@@ -1,4 +1,6 @@
 #include "Room.h"
+#include "Viewport.h"
+#include "WindowFit.h"
 #include "Interface.h"
 #include "PixelArt.h"
 #include "Hunter.h"
@@ -310,7 +312,7 @@ void drawRoom(const Room& game) {
     UI::hud(game);
 }
 
-void handleInput(Room& game) {
+void handleInput(Room& game, const Viewport& view) {
     if (game.screen == Screen::Reward) {
         if (IsKeyPressed(KEY_ONE)) game.choose(0);
         else if (IsKeyPressed(KEY_TWO)) game.choose(1);
@@ -338,24 +340,51 @@ void handleInput(Room& game) {
     if (IsKeyDown(KEY_S)) movement.y += 1;
     if (IsKeyDown(KEY_A)) movement.x -= 1;
     if (IsKeyDown(KEY_D)) movement.x += 1;
-    game.update(GetFrameTime(), movement, GetMousePosition(), IsMouseButtonPressed(MOUSE_BUTTON_RIGHT),
-                IsKeyPressed(KEY_Q), IsMouseButtonDown(MOUSE_BUTTON_LEFT));
+    const auto mouse = view.toCanvas(GetMousePosition());
+    game.update(GetFrameTime(), movement, mouse.value_or(Vector2{}), IsMouseButtonPressed(MOUSE_BUTTON_RIGHT),
+                IsKeyPressed(KEY_Q), IsMouseButtonDown(MOUSE_BUTTON_LEFT), mouse.has_value());
 }
 } // namespace
 
 int main() {
-    InitWindow(width, height, "NIGHTMARE");
+    SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_WINDOW_HIDDEN);
+    InitWindow(width / 2, height / 2, "NIGHTMARE");
+    if (!IsWindowReady()) return 1;
+    const int monitor = GetCurrentMonitor();
+    const Vector2 origin = GetMonitorPosition(monitor);
+    const WindowBounds fallback{int(origin.x), int(origin.y), GetMonitorWidth(monitor), GetMonitorHeight(monitor)};
+    if (!fitToMonitor(GetWindowHandle(), fallback, double(width) / height))
+        TraceLog(LOG_WARNING, "Could not fit window to monitor; keeping initial size");
+    ClearWindowState(FLAG_WINDOW_HIDDEN);
+#ifndef NDEBUG
+    TraceLog(LOG_INFO, "VIEWPORT: client %d x %d, canvas %d x %d",
+             GetScreenWidth(), GetScreenHeight(), width, height);
+#endif
     SetExitKey(KEY_NULL);
     SetTargetFPS(targetFPS);
+    RenderTexture2D canvas = LoadRenderTexture(width, height);
+    if (!IsRenderTextureValid(canvas)) {
+        TraceLog(LOG_ERROR, "Failed to create logical canvas");
+        CloseWindow();
+        return 1;
+    }
+    SetTextureFilter(canvas.texture, TEXTURE_FILTER_POINT);
+    // Shrine builds its own render targets before any canvas pass.
     Shrine::load();
     Room game;
     while (!WindowShouldClose()) {
+        const Viewport view(GetScreenWidth(), GetScreenHeight());
+        if (IsWindowMinimized() || view.scale == 0) {
+            WaitTime(0.02);
+            PollInputEvents();
+            continue;
+        }
         int oldHp = game.player.health();
         Vector2 previous = game.player.position();
-        handleInput(game);
+        handleInput(game, view);
         visuals.update(game,oldHp,previous,std::min(GetFrameTime(),maxFrameTime));
 
-        BeginDrawing();
+        BeginTextureMode(canvas);
         ClearBackground(background);
         if (game.screen == Screen::Title) {
             UI::title(eyeOpenness(GetTime()),visuals.look());
@@ -364,9 +393,17 @@ int main() {
             if (game.screen != Screen::Battle)
                 UI::overlay(game,visuals.eventTime,visuals.open,visuals.look());
         }
+        EndTextureMode();
+
+        BeginDrawing();
+        ClearBackground(BLACK);
+        // Framebuffer textures have their vertical axis reversed.
+        DrawTexturePro(canvas.texture, {0, 0, float(width), -float(height)}, view.content,
+                       {0, 0}, 0, WHITE);
         EndDrawing();
     }
     Shrine::unload();
+    UnloadRenderTexture(canvas);
     CloseWindow();
     return 0;
 }

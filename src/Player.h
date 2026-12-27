@@ -4,7 +4,7 @@
 
 class Player {
 public:
-    void update(float dt, Vector2 movement, Vector2 mouse, bool rollPressed);
+    void update(float dt, Vector2 movement, Vector2 mouse, bool rollPressed, bool mouseValid = true);
     void switchWeapon() { active = 1 - active; }
     const char* weaponName() const { return weapons[active]->name(); }
     bool usingBow() const { return active == 1; }

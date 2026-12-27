@@ -6,6 +6,7 @@ set(BUILD_EXAMPLES OFF CACHE BOOL "Skip raylib examples" FORCE)
 add_subdirectory(third_party/raylib)
 
 add_executable(nightmare src/main.cpp src/Shrine.cpp src/Shrine.h src/Player.cpp src/Player.h src/Balance.h
+    src/Viewport.h src/WindowFit.h src/WindowFit.cpp
     src/Watcher.cpp src/Watcher.h
     src/Interface.cpp src/Interface.h
     src/Hunter.cpp src/Hunter.h
@@ -13,3 +14,10 @@ add_executable(nightmare src/main.cpp src/Shrine.cpp src/Shrine.h src/Player.cpp
     src/Weapon.cpp src/Weapon.h src/Enemy.cpp src/Enemy.h src/Room.h src/Upgrade.h src/PixelArt.h)
 set_target_properties(nightmare PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
 target_link_libraries(nightmare PRIVATE raylib)
+
+enable_testing()
+add_executable(viewport_tests tests/ViewportTests.cpp src/Player.cpp src/Enemy.cpp src/Weapon.cpp)
+target_include_directories(viewport_tests PRIVATE src)
+target_compile_features(viewport_tests PRIVATE cxx_std_17)
+target_link_libraries(viewport_tests PRIVATE raylib)
+add_test(NAME viewport COMMAND viewport_tests)

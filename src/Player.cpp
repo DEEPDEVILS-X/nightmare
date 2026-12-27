@@ -33,11 +33,11 @@ void Player::move(Vector2 direction, float distance) {
     center.y = std::clamp(center.y, room.y + radius, room.y + room.height - radius);
 }
 
-void Player::update(float dt, Vector2 movement, Vector2 mouse, bool rollPressed) {
+void Player::update(float dt, Vector2 movement, Vector2 mouse, bool rollPressed, bool mouseValid) {
     using namespace Balance;
     dt = std::clamp(dt, 0.0f, maxFrameTime);
     for (auto& weapon : weapons) weapon->tick(dt);
-    faceMouse(mouse);
+    if (mouseValid) faceMouse(mouse);
     movement = Vector2Normalize(movement);
     if (rollPressed && cooldownLeft <= 0) {
         rollDirection = Vector2LengthSqr(movement) > 0 ? movement : aim;
@@ -54,5 +54,5 @@ void Player::update(float dt, Vector2 movement, Vector2 mouse, bool rollPressed)
     protection = protection <= dt + epsilon ? 0 : protection - dt;
     rollLeft = rollLeft <= dt + epsilon ? 0 : rollLeft - dt;
     cooldownLeft = cooldownLeft <= dt + epsilon ? 0 : cooldownLeft - dt;
-    faceMouse(mouse);
+    if (mouseValid) faceMouse(mouse);
 }
