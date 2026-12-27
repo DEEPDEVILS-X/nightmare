@@ -19,6 +19,7 @@ struct Room {
     int kills = 0;
     static constexpr int floorCount = static_cast<int>(Balance::floors.size());
     bool exploring() const { return !map.rooms.empty(); }
+    const Dungeon::Floor& currentFloor() const { return map; }
     const Dungeon::Room& currentRoom() const { return map.rooms.at(roomId); }
     int visitedCount() const;
     int roomCount() const { return static_cast<int>(map.rooms.size()); }

@@ -9,7 +9,7 @@ set(game_rules src/Player.cpp src/Enemy.cpp src/Weapon.cpp src/Dungeon.cpp src/E
 add_executable(nightmare src/main.cpp src/Shrine.cpp src/Shrine.h ${game_rules} src/Player.h src/Balance.h
     src/Viewport.h src/WindowFit.h src/WindowFit.cpp
     src/Watcher.cpp src/Watcher.h
-    src/Interface.cpp src/Interface.h src/Layout.h
+    src/Interface.cpp src/Interface.h src/Layout.h src/Minimap.h src/Minimap.cpp src/MinimapArt.cpp
     src/Hunter.cpp src/Hunter.h
     src/EnemyArt.cpp src/EnemyArt.h
     src/Weapon.h src/Enemy.h src/Room.h src/Upgrade.h src/PixelArt.h)
@@ -41,3 +41,10 @@ target_compile_definitions(exploration_tests PRIVATE EXPLORATION_TEST)
 target_compile_features(exploration_tests PRIVATE cxx_std_17)
 target_link_libraries(exploration_tests PRIVATE raylib)
 add_test(NAME exploration COMMAND exploration_tests)
+
+add_executable(minimap_tests tests/MinimapTests.cpp src/Minimap.cpp ${game_rules})
+target_include_directories(minimap_tests PRIVATE src)
+target_compile_definitions(minimap_tests PRIVATE EXPLORATION_TEST)
+target_compile_features(minimap_tests PRIVATE cxx_std_17)
+target_link_libraries(minimap_tests PRIVATE raylib)
+add_test(NAME minimap COMMAND minimap_tests)

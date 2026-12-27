@@ -1,4 +1,5 @@
 #include "Interface.h"
+#include "Minimap.h"
 #include "Room.h"
 #include "Layout.h"
 #include "PixelArt.h"
@@ -245,7 +246,7 @@ static const char* explorationHint(const Room& game) {
 void hud(const Room& game) {
     const Player& player=game.player;
     const auto& s=player.attributes();
-    DrawRectangleRec(Layout::minimap,night);
+    Minimap::draw(Minimap::build(game));
     int x=int(Layout::hp.x), y=int(Layout::hp.y);
     plaque(x,y,int(Layout::hp.width),int(Layout::hp.height));
     heart(x+41,y+40);

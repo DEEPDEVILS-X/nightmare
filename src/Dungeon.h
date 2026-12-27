@@ -17,6 +17,7 @@ struct Room {
     int nextOnMainPath = noRoom;
     bool visited = false;
     bool cleared = false;
+    bool claimed = false;
 
     int neighbor(Direction direction) const {
         return neighbors[static_cast<int>(direction)];
