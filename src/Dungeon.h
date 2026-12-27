@@ -1,0 +1,37 @@
+#pragma once
+#include <array>
+#include <cstdint>
+#include <vector>
+
+namespace Dungeon {
+constexpr int floorCount = 10;
+constexpr int noRoom = -1;
+enum class Direction { North, East, South, West };
+enum class Kind { Entrance, Battle, Chest, Shrine, Elite, Stairs, Boss };
+
+struct Room {
+    int id;
+    int x, y; // East increases x, south increases y.
+    Kind kind;
+    std::array<int, 4> neighbors{noRoom, noRoom, noRoom, noRoom};
+    int nextOnMainPath = noRoom;
+
+    int neighbor(Direction direction) const {
+        return neighbors[static_cast<int>(direction)];
+    }
+};
+
+struct Floor {
+    int number;
+    int exitId;
+    std::vector<Room> rooms; // The index is the room ID. Entrance is always 0.
+};
+
+struct Transform {
+    int quarterTurns = 0;
+    bool mirror = false; // Reflect east/west first, then rotate clockwise.
+};
+
+Floor generate(int floorNumber, Transform transform = {});
+Floor generateSeeded(int floorNumber, std::uint32_t runSeed);
+}

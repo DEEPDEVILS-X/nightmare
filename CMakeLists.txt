@@ -27,3 +27,9 @@ target_include_directories(room_tests PRIVATE src)
 target_compile_features(room_tests PRIVATE cxx_std_17)
 target_link_libraries(room_tests PRIVATE raylib)
 add_test(NAME square_room COMMAND room_tests)
+
+# Standalone V1 map rules, independent of the game window and raylib.
+add_executable(dungeon_tests tests/DungeonTests.cpp src/Dungeon.cpp src/Dungeon.h)
+target_include_directories(dungeon_tests PRIVATE src)
+target_compile_features(dungeon_tests PRIVATE cxx_std_17)
+add_test(NAME dungeon COMMAND dungeon_tests)
