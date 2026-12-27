@@ -28,6 +28,15 @@ void checkMapping(int w, int h, float scale, float left, float top, const char* 
         auto result = view.toCanvas(view.toWindow(point));
         ok = ok && result && near(result->x, point.x) && near(result->y, point.y);
     }
+    for (float u : {0.f,.25f,.5f,.75f,1.f}) {
+        for (float v : {0.f,.25f,.5f,.75f,1.f}) {
+            Vector2 world = Balance::roomPoint(u,v);
+            Vector2 pixel = GetWorldToScreen2D(world, Layout::camera);
+            auto result = view.toWorld(view.toWindow(pixel));
+            ok = ok && near(pixel.x,264+800*u) && near(pixel.y,76+600*v)
+                    && result && near(result->x,world.x) && near(result->y,world.y);
+        }
+    }
     check(ok, name);
 }
 }
@@ -45,9 +54,15 @@ int main() {
           wide.toCanvas({320,540}) && wide.toCanvas({2239,540}), "vertical bars");
     check(!Viewport(0,720).toCanvas({0,0}) && !Viewport(1280,0).toCanvas({0,0}) &&
           !Viewport(0,0).toCanvas({0,0}), "zero dimensions");
-    auto spawn = tall.toWindow(Balance::playerSpawn);
-    check(near(spawn.x,800) && near(spawn.y,520), "room center differs from canvas center");
+    auto spawn = tall.toWindow(Layout::center);
+    check(near(spawn.x,830) && near(spawn.y,520), "room center differs from canvas center");
 
+    check(!Viewport(0,0).toWorld({0,0}) && !wide.toWorld({319,540}), "world excludes bars");
+    auto target=tall.toWorld({1080,645});
+    Player aiming;
+    aiming.update(0,{},target.value_or(Vector2{}),false);
+    check(target && near(aiming.facing().x,2/std::sqrt(5.f)) &&
+          near(aiming.facing().y,1/std::sqrt(5.f)), "aim at projected offset");
     auto win = fitWindow({-1920,40,1920,1040}, 16, 39, 16.0/9, true);
     check(win.width == 1716 && win.height == 995 && win.x == -1818 && win.y == 62,
           "92 percent and monitor offset");
@@ -58,16 +73,16 @@ int main() {
 
     Room game(42);
     game.start();
-    game.update(0.01f, {}, {640,200}, false, false, false);
-    auto mouse = tall.toCanvas({800,20});
+    game.update(0.01f, {}, {560,200}, false, false, false);
+    auto mouse = tall.toWorld({800,20});
     game.update(0.05f, {1,0}, mouse.value_or(Vector2{}), true, true, true, mouse.has_value());
     check(game.player.usingBow() && !game.player.rolling() && game.combat.arrows.empty() &&
-          near(game.player.position().x,651) && near(game.player.facing().y,-1),
+          near(game.player.position().x,571) && near(game.player.facing().y,-1),
           "bars keep aim and keyboard but block mouse actions");
-    game.update(0.01f, {}, {850,376}, false, false, true);
+    game.update(0.01f, {}, {850,420}, false, false, true);
     check(game.combat.arrows.size()==1 && near(game.combat.arrows.front().direction.x,1),
           "resume aim and attack");
-    game.update(0.01f, {}, {850,376}, true, false, false);
+    game.update(0.01f, {}, {850,420}, true, false, false);
     float remaining = game.player.cooldown();
     game.update(0.01f, {}, {}, false, false, false, false);
     check(game.player.rolling() && game.player.cooldown() < remaining, "roll timer continues");

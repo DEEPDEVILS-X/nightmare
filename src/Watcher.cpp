@@ -1,4 +1,5 @@
 #include "Watcher.h"
+#include "Layout.h"
 #include "Enemy.h"
 #include "PixelArt.h"
 
@@ -46,7 +47,7 @@ void miniature(int x,int y) {
 }
 
 void wallEye() {
-    constexpr int x=width/2, y=int(room.y)/2;
+    constexpr int x=int(Layout::center.x), y=46;
     for (int i=-80;i<80;i+=4) {
         int h=36-i*i/200;
         DrawRectangle(x+i,y-h-5,4,2*h+12,voidColor);
@@ -111,14 +112,14 @@ void lid(int x,int y,float open,Vector2 gaze,float turn,float pupil,Color iris) 
 
 void hall() {
     // Continue the engraved rings into the paving joints.
-    const auto& bounds=Balance::room;
+    const auto& bounds=Layout::arena;
     BeginScissorMode(int(bounds.x),int(bounds.y),int(bounds.width),int(bounds.height));
-    DrawRectangleRec(Balance::room,Color{12,4,21,66});
+    DrawRectangleRec(Layout::arena,Color{12,4,21,66});
     for (int i=0;i<96;++i) {
         float a=i*PI/48;
         auto point=[a](float r,float twist) {
-            return Vector2{Balance::playerSpawn.x+r*std::cos(a+twist),
-                           Balance::playerSpawn.y+r*std::sin(a+twist)};
+            return Vector2{Layout::center.x+r*std::cos(a+twist),
+                           Layout::center.y+r*std::sin(a+twist)};
         };
         Vector2 mid=point(200,0);
         DrawLineEx(point(70+i%5*16.f,-0.09f),mid,2,Color{24,8,20,91});
@@ -126,7 +127,9 @@ void hall() {
         if (i%3==0) DrawLineEx(mid,point(274,0.06f),2,Color{129,61,60,95});
     }
     EndScissorMode();
+    BeginMode2D({Layout::north,{Layout::center.x,92},0,Layout::arena.y/92.f});
     wallEye();
+    EndMode2D();
 }
 
 void draw(const Boss& boss) {

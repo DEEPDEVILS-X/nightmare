@@ -3,12 +3,16 @@
 #include <algorithm>
 
 void Player::enterFloor() {
-    center = Balance::playerSpawn;
+    enterRoom(Balance::playerSpawn, true);
     aim = {1, 0};
+    cooldownLeft = 0;
+}
+
+void Player::enterRoom(Vector2 spawn, bool newBattle) {
+    center = spawn;
     rollDirection = {};
     rollLeft = 0;
-    cooldownLeft = 0;
-    protection = Balance::entryProtection;
+    if (newBattle) protection = Balance::entryProtection;
 }
 
 void Player::attack(Combat& combat) {

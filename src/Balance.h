@@ -8,8 +8,8 @@ constexpr int width = 1280;
 constexpr int height = 720;
 constexpr int targetFPS = 60;
 constexpr float maxFrameTime = 0.05f;
-constexpr float roomSide = 568;
-constexpr Rectangle room{(width - roomSide) / 2, 92, roomSide, roomSide};
+// Combat uses world units. Only Layout projects them onto the canvas.
+constexpr Rectangle room{0, 0, 1120, 840};
 constexpr Vector2 roomPoint(float u, float v) {
     return {room.x + u * room.width, room.y + v * room.height};
 }
@@ -31,6 +31,10 @@ constexpr int enemyHealth = 90;
 constexpr float enemyRadius = 23;
 constexpr Vector2 playerSpawn = roomPoint(0.5f, 0.5f);
 constexpr float entryProtection = 0.75f;
+constexpr float doorHalfWidth = 42;
+constexpr float doorReach = 48;
+constexpr float entryInset = 60;
+constexpr float objectReach = 52;
 struct Floor {
     int chasers;
     int shooters;

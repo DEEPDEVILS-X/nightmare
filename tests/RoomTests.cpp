@@ -21,26 +21,32 @@ bool overlaps(Rectangle a, Rectangle b) {
 }
 
 void layoutTests() {
-    static_assert(room.width == 568 && room.height == room.width);
-    static_assert(room.x == 356 && room.y == 92);
-    static_assert(playerSpawn.x == 640 && playerSpawn.y == 376);
+    constexpr auto field=Layout::arena;
+    static_assert(room.width == 1120 && room.height == 840);
+    static_assert(field.width == 800 && field.height == 600);
+    static_assert(playerSpawn.x == 560 && playerSpawn.y == 420);
     constexpr auto map = Layout::minimap;
-    static_assert(map.x == 32 && map.y == 24 && map.width == 264 && map.height == 264);
+    static_assert(map.width == 211 && map.height == 211);
+    for (float x : {field.x-Layout::trim,field.x+field.width}) {
+        Rectangle wall{x,field.y,Layout::trim,field.height};
+        for (auto panel : {map,Layout::hp,Layout::inventory,Layout::status})
+            check(!overlaps(panel,wall),"side walls clear of HUD");
+    }
     Rectangle panels[]{map,Layout::hp,Layout::inventory,Layout::status,Layout::bossBar};
     for (auto panel : panels) {
-        check(!overlaps(panel,room) && !overlaps(panel,Layout::overlay) &&
+        check(!overlaps(panel,field) && !overlaps(panel,Layout::overlay) &&
               panel.x >= 0 && panel.y >= 0 && panel.x+panel.width <= width &&
               panel.y+panel.height <= height, "panel bounds");
     }
     for (int i=0;i<5;++i) for (int j=0;j<i;++j)
         check(!overlaps(panels[i],panels[j]), "panel separation");
 
-    Vector2 centers[]{{640,92},{924,376},{640,660},{356,376}};
+    Vector2 centers[]{{664,76},{1064,376},{664,676},{264,376}};
     for (int i=0;i<4;++i) {
         Rectangle slot=Layout::doorSlots[i];
         Vector2 p=centers[i];
         bool aligned = i%2==0 ? slot.x+slot.width/2==p.x : slot.y+slot.height/2==p.y;
-        check(aligned && !overlaps(slot,room) && p.x>=slot.x && p.x<=slot.x+slot.width &&
+        check(aligned && !overlaps(slot,field) && p.x>=slot.x && p.x<=slot.x+slot.width &&
               p.y>=slot.y && p.y<=slot.y+slot.height, "door midpoint");
         for (auto panel : panels) check(!overlaps(slot,panel), "door clearance");
     }
@@ -83,12 +89,12 @@ void movementTests() {
         if (!x && !y) continue;
         Vector2 dir{float(x),float(y)};
         Player player;
-        for (int i=0;i<70;++i) player.update(.05f,dir,playerSpawn,i==25 || i==60);
+        for (int i=0;i<100;++i) player.update(.05f,dir,playerSpawn,i==25 || i==60);
         Vector2 p=player.position();
-        check(insideRoom(p,radius) && p.x==640+x*266 && p.y==376+y*266,"walk and roll to edge");
+        check(insideRoom(p,radius) && p.x==560+x*542 && p.y==420+y*402,"walk and roll to edge");
         Chaser enemy(playerSpawn);
         std::vector<Shot> shots;
-        for (int i=0;i<100;++i) enemy.update(.05f,player,shots);
+        for (int i=0;i<160;++i) enemy.update(.05f,player,shots);
         check(insideRoom(enemy.center,enemy.hitRadius),"chaser bounds");
     }
     for (int i=0;i<360;++i) {

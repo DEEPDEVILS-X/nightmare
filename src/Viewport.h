@@ -1,5 +1,5 @@
 #pragma once
-#include "Balance.h"
+#include "Layout.h"
 #include <algorithm>
 #include <optional>
 
@@ -18,6 +18,14 @@ struct Viewport {
 
     Vector2 toWindow(Vector2 point) const {
         return {content.x + point.x * scale, content.y + point.y * scale};
+    }
+
+    std::optional<Vector2> toWorld(Vector2 mouse) const {
+        auto canvas = toCanvas(mouse);
+        if (!canvas) return std::nullopt;
+        const auto& camera = Layout::camera;
+        return Vector2{camera.target.x + (canvas->x - camera.offset.x) / camera.zoom,
+                       camera.target.y + (canvas->y - camera.offset.y) / camera.zoom};
     }
 
     std::optional<Vector2> toCanvas(Vector2 mouse) const {

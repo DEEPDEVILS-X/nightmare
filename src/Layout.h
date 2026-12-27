@@ -2,19 +2,25 @@
 #include "Balance.h"
 
 namespace Layout {
-constexpr Rectangle minimap{32, 24, 264, 264};
-constexpr Rectangle hp{24, 312, 256, 80};
-constexpr Rectangle inventory{24, 410, 256, 48};
-constexpr Rectangle status{1004, 92, 252, 430};
+constexpr Rectangle arena{264, 76, 800, 600};
+constexpr Vector2 center{arena.x + arena.width/2, arena.y + arena.height/2};
+constexpr float zoom = arena.width / Balance::room.width;
+static_assert(arena.width * Balance::room.height == arena.height * Balance::room.width);
+constexpr Camera2D camera{center, Balance::playerSpawn, 0, zoom};
+
+constexpr Rectangle minimap{5, 24, 211, 211};
+constexpr Rectangle hp{8, 254, 204, 78};
+constexpr Rectangle inventory{8, 344, 204, 42};
+constexpr Rectangle status{1116, 76, 156, 340};
 constexpr Rectangle overlay{344, 100, 592, 548};
-constexpr Rectangle bossBar{400, 680, 480, 28};
-constexpr int trim = 60;
-constexpr int doorWidth = 88;
-constexpr Vector2 north = Balance::roomPoint(.5f, 0);
-constexpr Vector2 east = Balance::roomPoint(1, .5f);
-constexpr Vector2 south = Balance::roomPoint(.5f, 1);
-constexpr Vector2 west = Balance::roomPoint(0, .5f);
-// These slots sit outside the collision rectangle. Only the existing exit is active.
+constexpr Rectangle bossBar{400, 696, 480, 20};
+constexpr int trim = 44;
+constexpr int doorWidth = 64;
+constexpr Vector2 north{center.x, arena.y};
+constexpr Vector2 east{arena.x + arena.width, center.y};
+constexpr Vector2 south{center.x, arena.y + arena.height};
+constexpr Vector2 west{arena.x, center.y};
+// Wall slots outside the collision rectangle, ordered north, east, south, west.
 constexpr std::array<Rectangle, 4> doorSlots{{
     {north.x-doorWidth/2, north.y-16, doorWidth, 16},
     {east.x, east.y-doorWidth/2, trim, doorWidth},

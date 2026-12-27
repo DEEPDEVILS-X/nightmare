@@ -21,6 +21,7 @@ public:
     bool isInvincible() const { return rolling() || protection > 0; }
     void takeHit(int damage = Balance::enemyDamage);
     void enterFloor();
+    void enterRoom(Vector2 spawn, bool newBattle);
 
 private:
     std::array<std::unique_ptr<Weapon>, 2> weapons{

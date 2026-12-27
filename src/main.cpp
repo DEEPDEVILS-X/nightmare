@@ -275,21 +275,9 @@ void drawCombat(const Combat& combat) {
     for (const auto& enemy : combat.enemies) {
         if (const auto* boss = dynamic_cast<const Boss*>(enemy.get())) {
             drawBoss(*boss);
-            continue;
+        } else {
+            drawCreature(*enemy);
         }
-        Vector2 p = enemy->center;
-        Color color = enemy->ranged ? Color{207,153,255,255} : Color{250,114,88,255};
-        drawCreature(*enemy);
-        int x = std::clamp(int(p.x),int(room.x)+36,int(room.x+room.width)-36);
-        int y = int(p.y)-33;
-        if (y < room.y+22) y = int(p.y)+47;
-        y = std::clamp(y,int(room.y)+20,int(room.y+room.height)-7);
-        DrawRectangle(x-35,y-2,70,9,ink);
-        DrawRectangle(x-33,y,66*enemy->hp/enemyHealth,5,color);
-        const char* hp = TextFormat("%d",enemy->hp);
-        int half = MeasureText(hp,16)/2;
-        DrawRectangle(x-half-4,y-20,half*2+8,18,ink);
-        DrawText(hp,x-half,y-18,16,bone);
     }
     for (const Shot& shot : combat.shots) {
         DrawPoly(shot.center,8,shotRadius+4,0,ink);
@@ -299,16 +287,41 @@ void drawCombat(const Combat& combat) {
     }
 }
 
+// Keep numbers and bars readable at canvas resolution.
+void drawEnemyHealth(const Combat& combat) {
+    for (const auto& enemy : combat.enemies) {
+        if (dynamic_cast<const Boss*>(enemy.get())) continue;
+        Vector2 p = GetWorldToScreen2D(enemy->center, Layout::camera);
+        Color color = enemy->ranged ? Color{207,153,255,255} : Color{250,114,88,255};
+        int x = std::clamp(int(p.x),int(Layout::arena.x)+36,int(Layout::arena.x+Layout::arena.width)-36);
+        int y = int(p.y)-27;
+        if (y < Layout::arena.y+22) y = int(p.y)+39;
+        y = std::clamp(y,int(Layout::arena.y)+20,int(Layout::arena.y+Layout::arena.height)-7);
+        DrawRectangle(x-35,y-2,70,9,ink);
+        DrawRectangle(x-33,y,66*enemy->hp/enemyHealth,5,color);
+        const char* hp = TextFormat("%d",enemy->hp);
+        int half = MeasureText(hp,16)/2;
+        DrawRectangle(x-half-4,y-20,half*2+8,18,ink);
+        DrawText(hp,x-half,y-18,16,bone);
+    }
+}
+
 void drawRoom(const Room& game) {
     const Player& player = game.player;
     bricks(game.floorNumber,visuals.eventTime);
-    BeginScissorMode(int(room.x), int(room.y), int(room.width), int(room.height));
+    const auto& field = Layout::arena;
+    BeginScissorMode(int(field.x), int(field.y), int(field.width), int(field.height));
+    BeginMode2D(Layout::camera);
+    if (game.exploring()) UI::roomObject(game.currentRoom().kind);
     Vector2 p = player.position();
     DrawEllipse(int(p.x), int(p.y)+16, 17, 4, Fade(ink,0.72f));
     drawCombat(game.combat);
     drawPlayer(player,game.combat);
+    EndMode2D();
+    drawEnemyHealth(game.combat);
     EndScissorMode();
-    frame(game.floorNumber, game.screen == Screen::Cleared, visuals.look(), visuals.time, visuals.eventTime);
+    if (game.exploring()) UI::doors(game, visuals.look(), visuals.time, visuals.eventTime);
+    else frame(game.floorNumber, game.screen == Screen::Cleared, visuals.look(), visuals.time, visuals.eventTime);
 
     UI::hud(game);
 }
@@ -328,6 +341,7 @@ void handleInput(Room& game, const Viewport& view) {
         if (IsKeyPressed(KEY_ENTER)) game.start();
         else if (game.screen != Screen::Title && IsKeyPressed(KEY_T)) game.returnToTitle();
 #ifndef NDEBUG
+        else if (game.screen == Screen::Title && IsKeyPressed(KEY_F4)) game.previewFloor();
         else if (game.screen == Screen::Title && IsKeyPressed(KEY_F5)) game.testBoss();
 #endif
         return;
@@ -341,9 +355,9 @@ void handleInput(Room& game, const Viewport& view) {
     if (IsKeyDown(KEY_S)) movement.y += 1;
     if (IsKeyDown(KEY_A)) movement.x -= 1;
     if (IsKeyDown(KEY_D)) movement.x += 1;
-    const auto mouse = view.toCanvas(GetMousePosition());
+    const auto mouse = view.toWorld(GetMousePosition());
     game.update(GetFrameTime(), movement, mouse.value_or(Vector2{}), IsMouseButtonPressed(MOUSE_BUTTON_RIGHT),
-                IsKeyPressed(KEY_Q), IsMouseButtonDown(MOUSE_BUTTON_LEFT), mouse.has_value());
+                IsKeyPressed(KEY_Q), IsMouseButtonDown(MOUSE_BUTTON_LEFT), mouse.has_value(), IsKeyDown(KEY_E));
 }
 } // namespace
 

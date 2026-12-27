@@ -15,6 +15,8 @@ struct Room {
     Kind kind;
     std::array<int, 4> neighbors{noRoom, noRoom, noRoom, noRoom};
     int nextOnMainPath = noRoom;
+    bool visited = false;
+    bool cleared = false;
 
     int neighbor(Direction direction) const {
         return neighbors[static_cast<int>(direction)];

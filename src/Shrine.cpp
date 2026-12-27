@@ -9,9 +9,9 @@
 namespace Art::Shrine {
 namespace {
 using namespace Balance;
-constexpr int cx = width/2, cy = int(playerSpawn.y);
-constexpr int left = int(room.x), top = int(room.y);
-constexpr int right = int(room.x + room.width), bottom = int(room.y + room.height);
+constexpr int cx = int(Layout::center.x), cy = int(Layout::center.y);
+constexpr int left = int(Layout::arena.x), top = int(Layout::arena.y);
+constexpr int right = int(Layout::arena.x + Layout::arena.width), bottom = int(Layout::arena.y + Layout::arena.height);
 constexpr int black = 0x100b13;
 RenderTexture2D scenery{};
 RenderTexture2D ribHall{};
@@ -67,7 +67,7 @@ void paving() {
     std::mt19937 grain(743);
     auto pick = [&](int n) { return int(grain()%n); };
     constexpr int shades[]{0x41242c,0x41232a,0x3c222a,0x392129,0x44272d,0x40242b};
-    DrawRectangleRec(room,rgb(0x23141e));
+    DrawRectangleRec(Layout::arena,rgb(0x23141e));
     for (int y=top,row=0;y<bottom;y+=56,++row) {
         for (int x=left-32*(row%2);x<right;x+=64) {
             box(x+2,y+2,62,54,shades[pick(6)]);
@@ -93,7 +93,7 @@ void paving() {
     seal();
     // Shallow, broken stains concentrated around mortar joints near the walls.
     for (int n=0;n<23;++n) {
-        int x=left+pick(int(room.width)), y=top+56*(pick(9)+1);
+        int x=left+pick(int(Layout::arena.width)), y=top+56*(pick(9)+1);
         if (std::abs(x-cx)<365 && std::abs(y-cy)<208) continue;
         for (int i=0;i<52;++i) {
             int dx=pick(40)-pick(40), dy=pick(13)-pick(13);
@@ -103,7 +103,7 @@ void paving() {
     }
     for (int i=0;i<14;i++) {
         float d=i*4.f;
-        DrawRectangleLinesEx({room.x+d,room.y+d,room.width-2*d,room.height-2*d},
+        DrawRectangleLinesEx({Layout::arena.x+d,Layout::arena.y+d,Layout::arena.width-2*d,Layout::arena.height-2*d},
                              4,rgb(black,155-i*11));
     }
 }
@@ -191,18 +191,18 @@ float ramp(float t,float start,float duration) {
 void tearsAtDoor(float t) {
     // The wax runs down even when the blood reverses.
     for (int side : {-1,1})
-        box(cx+side*304+2,51,2,6+int(12*ramp(t,2,2.4f)),0xffbd6e);
+        box(cx+side*304+2,top-41,2,6+int(12*ramp(t,2,2.4f)),0xffbd6e);
     float fall=ramp(t,2,.48f);
     float rise=ramp(t,2.98f,1.3f);
     if (rise>=1) return;
     int length=int((8+19*fall)*(1-rise));
-    box(cx-2,58,5,length,0x93122e);
-    box(cx,58,2,length,0xde3740);
+    box(cx-2,top-34,5,length,0x93122e);
+    box(cx,top-34,2,length,0xde3740);
     for (int i=0;i<3;++i) {
         float u=ramp(t,2.98f+.31f*i,.68f);
         if (u>=1) continue;
         int x=cx+int((i-1)*6*fall*(1-u)+40*u);
-        int y=58+int((21+i*2)*fall*(1-u)-12*u*u);
+        int y=top-34+int((21+i*2)*fall*(1-u)-12*u*u);
         box(x-4,y-3,8,6,0x560d21);
         box(x-3,y-4,6,8,0xc51a32);
         box(x,y-2,2,3,0xff7161);
@@ -211,6 +211,7 @@ void tearsAtDoor(float t) {
 
 // The exit extends the same lintel downwards to reveal the teeth.
 void portal(int base, bool cleared, float open, int look, float time, float tears=-1) {
+    const int cx=cleared ? width/2 : int(Layout::center.x);
     int sill=base+(cleared?216:72);
     int eyeY=base+43;
     box(cx-62,base+27,124,sill-base-27,black);
@@ -463,7 +464,7 @@ void ribs(int x,int side,bool facingOut) {
 void sideWalls(int floor,float eventTime) {
     for (int side : {-1,1}) {
         int x=Layout::wallX(side);
-        BeginScissorMode(x-Layout::trim/2,top,Layout::trim,int(room.height));
+        BeginScissorMode(x-Layout::trim/2,top,Layout::trim,int(Layout::arena.height));
         box(x-30,225,60,255,black);
         if (floor==2) {
             if (side<0) {
@@ -489,7 +490,7 @@ void paint() {
         for (int x=-32*(y/24%2);x<width;x+=64)
             stoneBlock(x,y,64,25);
     box(0,0,width,height,black,173);
-    BeginScissorMode(left,top,int(room.width),int(room.height));
+    BeginScissorMode(left,top,int(Layout::arena.width),int(Layout::arena.height));
     paving();
     EndScissorMode();
     for (int x=left;x<right;) {
@@ -500,7 +501,7 @@ void paint() {
     }
     for (int side : {-1,1}) {
         int x=Layout::wallX(side);
-        BeginScissorMode(x-Layout::trim/2,top,Layout::trim,int(room.height));
+        BeginScissorMode(x-Layout::trim/2,top,Layout::trim,int(Layout::arena.height));
         for (int i=0;i<2;++i) {
             int y=i==0?top+10:bottom-222;
             column(x,y,2*i+side);
@@ -560,7 +561,7 @@ void backdrop(int floor,float eventTime) {
         else paint();
         if (floor>1) sideWalls(floor,eventTime);
     }
-    // No lateral connections yet. Reserve the four wall centers with plain stone.
+    // Connected doors are drawn over these stone slots.
     for (Rectangle slot : Layout::doorSlots) {
         int rows=slot.height>slot.width ? 4 : 1;
         int h=int(slot.height)/rows;
@@ -570,17 +571,19 @@ void backdrop(int floor,float eventTime) {
 }
 
 void doorway(bool unlocked, int look, float time, float tears) {
+    BeginMode2D({Layout::north,Layout::north,0,top/92.f});
     portal(top-92,false,unlocked ? 1.f : 0.f,look,time,tears);
     if (!unlocked) {
         for (int sign : {-1,1}) for (int i=-7;i<=7;++i) {
-            int x=cx+i*8, y=68+sign*i*2;
+            int x=cx+i*8, y=top-24+sign*i*2;
             DrawEllipse(x,y,6,4,rgb(0xb49166));
             DrawEllipse(x,y,4,2,rgb(black));
         }
     } else {
-        box(cx-35,66,70,top-66,black);
-        for (int i=0;i<3;++i) box(cx-28-i*5,73+i*7,56+i*10,3,0x98674e);
+        box(cx-35,top-26,70,26,black);
+        for (int i=0;i<3;++i) box(cx-28-i*5,top-19+i*7,56+i*10,3,0x98674e);
     }
+    EndMode2D();
 }
 
 void exitGate() {
@@ -616,6 +619,7 @@ void sigil(int centerX,int centerY,float open,int look,int scale) {
 }
 
 void title(float open,int look) {
+    constexpr int cx=width/2;
     backdrop(1);
     box(0,0,width,height,black,212);
     DrawCircleGradient(cx,230,460,rgb(0x992039,120),rgb(black,0));

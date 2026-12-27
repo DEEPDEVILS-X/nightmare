@@ -1,5 +1,6 @@
 #pragma once
 #include "Player.h"
+#include "Dungeon.h"
 #include <algorithm>
 #include <random>
 #include <cassert>
@@ -17,8 +18,17 @@ struct Room {
     int floorNumber = 1;
     int kills = 0;
     static constexpr int floorCount = static_cast<int>(Balance::floors.size());
+    bool exploring() const { return !map.rooms.empty(); }
+    const Dungeon::Room& currentRoom() const { return map.rooms.at(roomId); }
+    int visitedCount() const;
+    int roomCount() const { return static_cast<int>(map.rooms.size()); }
+    bool locked() const { return encounterActive; }
+    bool nearObject() const;
+    bool inspecting() const { return showingNote; }
+    int nearbyDoor() const;
 
     void start() {
+        map = {};
         player = Player{};
         selected = -1;
         floorNumber = 1;
@@ -26,8 +36,13 @@ struct Room {
         loadFloor();
     }
 
+#if !defined(NDEBUG) || defined(EXPLORATION_TEST)
+    void previewFloor();
+#endif
+
 #ifndef NDEBUG
     void testBoss() {
+        map = {};
         player = Player{};
         selected = -1;
         floorNumber = floorCount;
@@ -37,6 +52,7 @@ struct Room {
 #endif
 
     void returnToTitle() {
+        map = {};
         combat = Combat{};
         screen = Screen::Title;
     }
@@ -61,13 +77,17 @@ struct Room {
     }
 
     void update(float dt, Vector2 movement, Vector2 mouse, bool roll, bool swap, bool attack,
-                bool mouseValid = true) {
+                bool mouseValid = true, bool useDown = false) {
+        const bool pressed = useDown && !useHeld;
+        useHeld = useDown;
         if (screen != Screen::Battle) return;
+        if (exploring() && pressed && interact()) return;
         dt = std::clamp(dt, 0.0f, Balance::maxFrameTime);
         player.update(dt, movement, mouse, roll && mouseValid, mouseValid);
         if (swap) player.switchWeapon();
         combat.update(dt, player);
         if (attack && mouseValid) player.attack(combat);
+        if (showingNote && !nearObject()) showingNote = false;
 
         // Remove defeated enemies only after attacks and collisions have finished.
         auto& enemies = combat.enemies;
@@ -76,7 +96,14 @@ struct Room {
         kills += static_cast<int>(enemies.end() - dead);
         enemies.erase(dead, enemies.end());
         if (player.health() == 0) screen = Screen::Defeat;
-        else if (enemies.empty()) {
+        else if (exploring()) {
+            if (encounterActive && enemies.empty()) {
+                map.rooms[roomId].cleared = true;
+                encounterActive = false;
+                combat.shots.clear();
+                combat.arrows.clear();
+            }
+        } else if (enemies.empty()) {
             if (floorNumber == floorCount) screen = Screen::Victory;
             else offerRewards();
         }
@@ -85,6 +112,13 @@ struct Room {
 
 private:
     std::mt19937 rng;
+    Dungeon::Floor map{};
+    int roomId = 0;
+    bool encounterActive = false;
+    bool showingNote = false;
+    bool useHeld = false;
+    bool interact();
+    void enterRoom(int id, Vector2 spawn);
 
     void offerRewards() {
         std::array<Upgrade, 6> pool{Upgrade::Damage, Upgrade::Health, Upgrade::Speed,
@@ -96,6 +130,7 @@ private:
     }
 
     void loadFloor() {
+        encounterActive = showingNote = useHeld = false;
         combat = Combat{};
         const auto floor = Balance::floors[floorNumber - 1];
         // All four corners are equally far from the current central entrance.
