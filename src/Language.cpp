@@ -66,7 +66,9 @@ constexpr Entry words[] = {
     {"NOW", "当前"},
     {"NEW", "换装"},
     {"MAX", "已满"},
+#ifndef NDEBUG
     {"F4 / F6 / F8   ELITES       F5 / F10   BOSSES", "F4 / F6 / F8   精英挑战       F5 / F10   首领战"},
+#endif
     {"JAW HOUND", "裂颌祭犬"},
     {"INVERTED EYE", "逆泪浮眼"},
     {"STITCHED EXECUTIONER", "缝眼执刑者"},

@@ -51,6 +51,12 @@ int main() {
     check(std::string(Language::tr("Quit without saving progress?"))=="退出后不保存进度，确认退出？");
     check(std::string(Language::tr("YES"))=="是的" && std::string(Language::tr("NO"))=="不是");
 
+    const char* shortcuts="F4 / F6 / F8   ELITES       F5 / F10   BOSSES";
+#ifdef NDEBUG
+    check(std::string(Language::tr(shortcuts))==shortcuts);
+#else
+    check(std::string(Language::tr(shortcuts))!=shortcuts);
+#endif
     Room game(7);
     Menu menu;
     auto act=[&](A a) { menu.act(game,a); };
@@ -69,6 +75,11 @@ int main() {
     check(!menu.settings);
     act(A::Accept);
     check(game.screen==Screen::Battle);
+    check(game.floorNumber==1 && game.currentRoom().id==0 &&
+          game.currentRoom().kind==Dungeon::Kind::Entrance && game.visitedCount()==1);
+    check(!game.locked() && !game.liveBoss() && game.combat.enemies.empty() &&
+          game.player.health()==100 && game.kills==0 && game.experience.level==1);
+    check(game.currentRoom().nextOnMainPath==1 && game.currentFloor().rooms.at(1).kind==Dungeon::Kind::Battle);
     game.kills=3;
     game.player.upgrade(Upgrade::Scythe);
     game.pauseOrResume();

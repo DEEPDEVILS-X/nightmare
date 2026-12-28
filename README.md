@@ -1,33 +1,91 @@
-# nightmare
+# NIGHTMARE
 
-Windows x64 · C++17 · Visual Studio 2022（使用 C++ 的桌面开发，含 CMake 和 Windows SDK）。
+Windows x64 单人动作地牢游戏，使用 C++17、CMake 和 raylib 5.5。按 Enter 开始，从第 1 层入口出发，击败第 10 层的注视者获胜。一局内保留成长，关闭游戏或放弃本局不保存进度。
 
-在 PowerShell 中构建并启动。项目放在其他位置时请修改第一行。
+## 运行与按键
 
-```powershell
-Set-Location -LiteralPath 'C:\PROJECT\C++\nightmare' -ErrorAction Stop
-$cmake = 'C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe'
-& $cmake -S . -B build -G 'Visual Studio 17 2022' -A x64
-if ($LASTEXITCODE -eq 0) {
-    & $cmake --build build --config Debug --target nightmare
-    if ($LASTEXITCODE -eq 0) { & '.\build\Debug\nightmare.exe' }
-}
-```
+将 `nightmare-win64.zip` 解压到可写目录，运行 `nightmare.exe`。需要支持 OpenGL 3.3 的显卡驱动和 Microsoft Visual C++ 2015–2022 x64 运行库。默认简体中文，优先使用 Windows 自带的微软雅黑，找不到支持的中文字体时回退英文。语言选择仅在本次运行内保留。
 
-在标题界面按 Enter 进入第一间房。骨白色潜水者是玩家，青绿箭头指向鼠标。WASD 移动，鼠标瞄准，按住左键攻击，Q 切换剑和弓。单击右键沿移动方向翻滚，静止时朝鼠标翻滚。翻滚期间青绿外圈表示无敌，此时不能攻击。Esc 暂停或继续，点击窗口右上角 × 退出。
+| 场景 | 操作 |
+| --- | --- |
+| 主菜单 | 上下键选择，Enter 确认，也可用鼠标点击。S 进入设置，左右键切换中英文，Esc 返回 |
+| 移动与战斗 | WASD 移动，鼠标瞄准，按住左键攻击，Q 切换近战与远程 |
+| 翻滚 | 单击右键，沿移动方向翻滚，静止时朝鼠标。翻滚中无敌，不能攻击 |
+| 交互 | 靠近门或房间中央的宝箱、祭坛、楼梯，按 E。每次交互后松开按键 |
+| 药瓶与奖励 | R 消耗一瓶回复 35 生命，最多带 3 瓶。按主键盘 1、2、3 选择对应奖励，Esc 关闭。L 补选暂存的升级 |
+| 暂停 | Esc 暂停或继续。在暂停菜单按 T 或选择回到主菜单，确认后放弃本局。默认选中“不是” |
+| 胜利或失败 | Enter 从第 1 层重新开始，T 回到标题。关闭窗口退出游戏 |
 
 青绿剑光和箭矢来自玩家。双钳追击兵停下时，走出空心扇形，实心扇形表示挥击。触须射手的橙色双虚线跟踪你，变为连续双线后方向锁定，此时横移可躲开深色描边的实心橙红弹。普通敌人每次命中扣 10 点生命。受击时短暂闪白，白圈表示 0.5 秒受伤保护，期间可以反击。
 
-前四层清场后战斗冻结，门上的眼睛闭合。按主键盘 1、2 或 3 领取一项随机强化，看到拱门后按 E 进入下一层。过层保留生命、武器、武器冷却和本局强化，回到房间中央并获得 0.75 秒保护。暂停时可查看当前属性。
+## 十层规则
 
-强化可以跨层叠加。双武器伤害各 +5，当前和最大生命各 +20，移速 +25，剑半径 +20，弓每次多射 1 箭，翻滚冷却减少 0.15 秒（最低 0.6 秒）。胜败后按 Enter 重开会清空强化。
+- 共 80 间房。左上角小地图以玩家为中心，北向固定。沿金色门标走主路，支路可以往返。进入战斗房会锁门，清场后解锁。回访不刷新怪物、击杀或奖励。
+- 每层各有一间普通宝箱房和祭坛房。宝箱可选药瓶、攻击道具或普通武器，祭坛提供可叠加且有上限的赐福。奖项按可用数量显示，每处只领一项。退出面板后可以回来领取。
+- 初始装备猎人细剑和骨弓。缝肉镰、脊针弩、裂颌重刃、千瞳弓各自替换对应槽，换装前可比较有效属性。换装继承该槽冷却和本局加成。击杀获得经验，精英和首领给得更多，每级独立三选一，可重复提升近战伤害、每箭伤害或生命上限。
+- 角冠标记可选精英。第 4 层裂颌祭犬连挥两次，第二次重新瞄准。第 6 层逆泪浮眼三发散射。第 8 层缝眼执刑者交替扇扫与五发散射。清场后原地二选一，分别是裂颌重刃或嗜血契约、凝固时间或甲壳圣印、千瞳弓或终末献祭。
+- 第 5 层注视者有 360 生命，击败后原房出现楼梯。第 10 层最终门不可回头，注视者有 680 生命。躲开冲刺长条与八向射线。最终战生命降到 340 或以下后，后续弹幕起始角交替偏转 22.5°，已经预警的弹道不变。
+- 有未领奖励或未挑战精英时，楼梯会提醒。松开 E 再按一次确认，走开或按 Esc 取消。眼门张开后进入下一层，不能返回上层。生命、装备、经验与本局强化延续，死亡重开全部重置。
 
-楼层与强化数值见 `src/Balance.h`。调试时可将 `Room game;` 改为 `Room game{123};`，在同一构建环境下复现抽取顺序。
+## 手动回归路线
 
-第 5 层的眼形守塔者有 360 点生命，每次命中造成 15 点伤害。橙红色空心长条内的箭头指示冲刺方向，锁定后有 0.8 秒可以横移，随后守塔者冲到墙边。瞳孔收缩时观察橙色射线，0.7 秒后会沿这些方向发射 8 枚慢弹。青色外圈表示守塔者正在停顿，约 1.2 秒后开始下一招。注意躲开仍在飞行的弹丸。
+**最短通关**　每层从 0 号入口沿金色门标前进，忽略所有岔路，确认离层。预计访问 48 间不同房间，完成 28 场普通战和 2 场首领战。
 
-击败守塔者直接显示 VICTORY，生命归零显示 DEFEAT。两种结算界面均显示到达层数和累计击杀，按 Enter 从第 1 层满血重开，按 T 返回标题。仅 Debug 版标题页可以用 F5 直接挑战守塔者，初始没有强化。
+**全探索**　每到一个主路房间，先走下表对应支路到尽头，原路返回再继续主路。核对已探索总数后再离层，第 10 层进最终门前应为 9/10。预计访问 80 间不同房间，完成 37 场普通战、3 场精英战和 2 场首领战。
 
-Release 版可在配置成功后用 `& $cmake --build build --config Release --target nightmare` 构建，产物为 `build/Release/nightmare.exe`。
+Debug 方向固定。下表每个方向代表过一道门，主路房号从 0 逐间加一。“1 南→东箱”表示从 1 号房向南清战斗房，再向东开箱。Release 每层可能旋转或镜像，房号与连接关系保留，按实际门标与小地图走。表中括号内为支路房号，便于核对。
 
-项目在 [third_party/raylib](third_party/raylib) 中保留了 [raylib 5.5 官方标签](https://github.com/raysan5/raylib/tree/5.5) 的源码和构建文件，未引入示例。CMake 直接从本地静态编译，无需联网。见 [raylib 许可证](third_party/raylib/LICENSE)。
+| 层 | 房间数 | Debug 主路 | 全探索时增加的支路 |
+| --- | ---: | --- | --- |
+| 1 | 6 | 东东南 | 1 北箱(4)，2 北坛(5) |
+| 2 | 6 | 北东北 | 1 西坛(4)，2 东箱(5) |
+| 3 | 7 | 东北北 | 1 南(4)→东箱(5)，2 东坛(6) |
+| 4 | 7 | 南东东 | 1 西精英(4)，2 北坛(5)、南箱(6) |
+| 5 | 8 | 东东北东 | 1 北(5)→北坛(6)，2 南箱(7) |
+| 6 | 8 | 西北北东 | 1 南箱(5)，2 西精英(6)，3 西坛(7) |
+| 7 | 9 | 北东北北 | 1 西(5)→北箱(6)，2 南(7)→东坛(8) |
+| 8 | 9 | 东南南东 | 1 北(5)→东坛(6)，2 东箱(8)，3 西精英(7) |
+| 9 | 10 | 东东北北西 | 1 南(6)→东箱(7)，2 东(8)→北坛(9) |
+| 10 | 10 | 南西南西南 | 1 东(6)→东坛(7)，2 西(8)→西箱(9) |
+
+仅在 Debug 主菜单，F4、F6、F8 直达对应精英，F5、F10 直达对应首领。每次直达从初始属性开始。建议另测一次死亡重开、一次暂停取消退出、一次精英清场后离开再回来领奖。
+
+| 路线 | 用时 | 通关或死亡层数 | 战斗房数 | 剩余药瓶 | 常用武器 | 想调整的地方 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 最短 | | | | | | |
+| 全探索 | | | | | | |
+
+## 构建与测试
+
+安装 Visual Studio 2022 的“使用 C++ 的桌面开发”工作负载、Windows SDK 和 CMake 工具。以下命令用于 PowerShell 和 Community 版，其他安装位置请调整路径。先关闭旧游戏窗口。
+
+```powershell
+Set-Location -LiteralPath 'C:\PROJECT\C++\nightmare' -ErrorAction Stop
+$bin='C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin'
+$cmake=Join-Path $bin 'cmake.exe'
+& $cmake -S . -B build -G 'Visual Studio 17 2022' -A x64
+if ($LASTEXITCODE) {throw 'Configure failed'}
+foreach ($config in 'Debug','Release') {
+& $cmake --build build --config $config
+if ($LASTEXITCODE) {throw 'Build failed'}
+& (Join-Path $bin 'ctest.exe') --test-dir build -C $config --output-on-failure --no-tests=error
+if ($LASTEXITCODE) {throw 'tests failed'}
+}
+```
+
+运行 `.\build\Debug\nightmare.exe` 或 `.\build\Release\nightmare.exe`。两种配置各注册 9 组逻辑测试。通关测试用代码模拟过门和击杀，不能代替真人试玩。
+
+## 打包 Windows x64
+
+在项目根目录完成 Release 构建后执行以下命令。同名压缩包会被覆盖。包内的 LICENSE 为 raylib 许可证。
+
+```powershell
+$ErrorActionPreference = 'Stop'
+New-Item -ItemType Directory -Path .\dist -Force | Out-Null
+$files = '.\build\Release\nightmare.exe', '.\README.md', '.\third_party\raylib\LICENSE'
+Compress-Archive -LiteralPath $files -DestinationPath .\dist\nightmare-win64.zip -Force
+```
+
+交付文件为 `dist/nightmare-win64.zip`。仅包含游戏程序、本说明和许可证。无需分发测试程序、源码、参考图或系统字体。解压到项目之外后，先从主菜单开始游戏，确认进入第 1 层，再按上述路线验收。
+
+项目在 [third_party/raylib](third_party/raylib) 保留了 [raylib 5.5 官方标签](https://github.com/raysan5/raylib/tree/5.5) 的源码和构建文件，关闭示例，本地静态构建，无需配置时联网。见 [raylib 许可证](third_party/raylib/LICENSE)。
