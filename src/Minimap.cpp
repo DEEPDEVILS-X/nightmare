@@ -35,6 +35,8 @@ View project(const Dungeon::Floor& floor, int currentId, Vector2 position, Vecto
         if (r.visited || (r.kind==Dungeon::Kind::Elite &&
             std::find(here.neighbors.begin(),here.neighbors.end(),r.id)!=here.neighbors.end()))
             cell.icon = r.kind;
+        if (r.kind==Dungeon::Kind::Boss && r.cleared && floor.number==5)
+            cell.icon = Dungeon::Kind::Stairs;
         view.cells.push_back(cell);
         for (int next : r.neighbors) {
             if (next<=r.id) continue; // Skip missing doors and reverse copies.
@@ -52,15 +54,7 @@ View project(const Dungeon::Floor& floor, int currentId, Vector2 position, Vecto
 
 View build(const Room& game) {
     const auto& player = game.player;
-    if (game.exploring())
-        return project(game.currentFloor(),game.currentRoom().id,player.position(),player.facing(),game.locked());
-
-    // Enter and F5 still run a single encounter without connecting doors.
-    Dungeon::Room single{0,0,0, Balance::floors[game.floorNumber-1].boss ?
-                          Dungeon::Kind::Boss : Dungeon::Kind::Battle};
-    single.visited = true;
-    single.cleared = game.screen==Screen::Reward || game.screen==Screen::Cleared ||
-                     game.screen==Screen::Victory;
-    return project({game.floorNumber,0,{single}},0,player.position(),player.facing(),false);
+    if (!game.exploring()) return {};
+    return project(game.currentFloor(),game.currentRoom().id,player.position(),player.facing(),game.locked());
 }
 }

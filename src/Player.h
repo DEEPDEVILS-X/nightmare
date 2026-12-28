@@ -20,7 +20,6 @@ public:
     bool rolling() const { return rollLeft > 0; }
     bool isInvincible() const { return rolling() || protection > 0; }
     void takeHit(int damage = Balance::enemyDamage);
-    void enterFloor();
     void enterRoom(Vector2 spawn, bool newBattle);
 
 private:

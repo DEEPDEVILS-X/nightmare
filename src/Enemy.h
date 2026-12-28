@@ -49,7 +49,9 @@ public:
 class Boss : public Enemy {
 public:
     enum class State { WarnDash, Dash, AfterDash, WarnBurst, AfterBurst };
-    explicit Boss(Vector2 playerPosition);
+    explicit Boss(Vector2 playerPosition, Vector2 spawn = Balance::bossSpawn,
+                  int health = Balance::bossHealth);
+    const int maxHp;
     void update(float dt, Player& player, std::vector<Shot>& shots) override;
     static Vector2 burstDirection(int index);
 

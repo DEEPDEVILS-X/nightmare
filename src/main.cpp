@@ -37,10 +37,10 @@ struct Visuals {
             triggered=(floor==1 && battle) ||
                       (floor==2 && game.combat.slashLeft>0) ||
                       (entered && (floor==3 || floor==4) && screen==Screen::Reward) ||
-                      (entered && floor==5 && screen==Screen::Victory);
+                      (entered && floor==Room::floorCount && screen==Screen::Victory);
         }
         if (!triggered) return;
-        if ((floor==1 && !battle) || (screen==Screen::Cleared && floor>=3)) eventTime=0;
+        if (floor==1 && !battle) eventTime=0;
         else if (screen!=Screen::Defeat) eventTime=std::min(6.f,eventTime+dt);
     }
     float hurt = 0;
@@ -76,7 +76,7 @@ struct Visuals {
         if (game.screen!=Screen::Victory) time += dt;
         hurt = std::max(0.f, hurt - dt);
         if (game.screen == Screen::Battle && game.player.health() < oldHp) hurt = hitFlash;
-        bool closing = game.screen == Screen::Reward || game.screen == Screen::Cleared ||
+        bool closing = game.screen == Screen::Reward ||
                        game.screen == Screen::Victory;
         open = closing ? std::max(0.f, open - dt * 2.5f) : 1.f;
     }
@@ -308,11 +308,19 @@ void drawEnemyHealth(const Combat& combat) {
 
 void drawRoom(const Room& game) {
     const Player& player = game.player;
-    bricks(game.floorNumber,visuals.eventTime);
+    // Reuse exploration scenery outside the two actual Watcher rooms.
+    constexpr int themes[Room::floorCount] = {1,2,3,4,1,2,3,4,1,1};
+    bool hall = game.currentRoom().kind==Dungeon::Kind::Boss;
+    bricks(hall ? 5 : themes[game.floorNumber-1],visuals.eventTime);
+    if (game.confirming()) {
+        BeginMode2D({Layout::center,{640,462},0,.7f});
+        gate();
+        EndMode2D();
+    }
     const auto& field = Layout::arena;
     BeginScissorMode(int(field.x), int(field.y), int(field.width), int(field.height));
     BeginMode2D(Layout::camera);
-    if (game.exploring()) UI::roomObject(game.currentRoom().kind);
+    UI::roomObject(game.hasStairs() ? Dungeon::Kind::Stairs : game.currentRoom().kind);
     Vector2 p = player.position();
     DrawEllipse(int(p.x), int(p.y)+16, 17, 4, Fade(ink,0.72f));
     drawCombat(game.combat);
@@ -320,29 +328,17 @@ void drawRoom(const Room& game) {
     EndMode2D();
     drawEnemyHealth(game.combat);
     EndScissorMode();
-    if (game.exploring()) UI::doors(game, visuals.look(), visuals.time, visuals.eventTime);
-    else frame(game.floorNumber, game.screen == Screen::Cleared, visuals.look(), visuals.time, visuals.eventTime);
-
+    UI::doors(game, visuals.look(), visuals.time, game.floorNumber==1 ? visuals.eventTime : -1.f);
     UI::hud(game);
 }
 
 void handleInput(Room& game, const Viewport& view) {
-    if (game.screen == Screen::Reward) {
-        if (IsKeyPressed(KEY_ONE)) game.choose(0);
-        else if (IsKeyPressed(KEY_TWO)) game.choose(1);
-        else if (IsKeyPressed(KEY_THREE)) game.choose(2);
-        return;
-    }
-    if (game.screen == Screen::Cleared) {
-        if (IsKeyPressed(KEY_E)) game.nextFloor();
-        return;
-    }
     if (game.screen == Screen::Title || game.screen == Screen::Defeat || game.screen == Screen::Victory) {
         if (IsKeyPressed(KEY_ENTER)) game.start();
         else if (game.screen != Screen::Title && IsKeyPressed(KEY_T)) game.returnToTitle();
 #ifndef NDEBUG
-        else if (game.screen == Screen::Title && IsKeyPressed(KEY_F4)) game.previewFloor();
-        else if (game.screen == Screen::Title && IsKeyPressed(KEY_F5)) game.testBoss();
+        else if (game.screen == Screen::Title && IsKeyPressed(KEY_F5)) game.testBoss(5);
+        else if (game.screen == Screen::Title && IsKeyPressed(KEY_F10)) game.testBoss(10);
 #endif
         return;
     }
@@ -396,7 +392,11 @@ int main() {
         }
         int oldHp = game.player.health();
         Vector2 previous = game.player.position();
+        const auto previousScreen = game.screen;
         handleInput(game, view);
+        if (game.screen==Screen::Battle && (previousScreen==Screen::Title ||
+            previousScreen==Screen::Defeat || previousScreen==Screen::Victory))
+            visuals = Visuals{};
         visuals.update(game,oldHp,previous,std::min(GetFrameTime(),maxFrameTime));
 
         BeginTextureMode(canvas);

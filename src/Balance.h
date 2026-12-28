@@ -35,40 +35,31 @@ constexpr float doorHalfWidth = 42;
 constexpr float doorReach = 48;
 constexpr float entryInset = 60;
 constexpr float objectReach = 52;
-struct Floor {
-    int chasers;
-    int shooters;
-    bool boss = false;
+// Ordinary encounters in room ID order, skipping all other room types.
+struct Encounter { int chasers, shooters; };
+constexpr Encounter battles[10][6] = {
+    {{1,0},{1,1}},
+    {{1,1},{2,0}},
+    {{2,0},{1,1},{2,1}},
+    {{1,1},{2,1}},
+    {{2,0},{2,1},{1,2},{1,1}},
+    {{2,1},{1,2},{2,2}},
+    {{2,0},{1,2},{2,1},{2,2},{1,1}},
+    {{1,2},{2,1},{2,2},{2,0}},
+    {{2,1},{2,2},{1,2},{2,2},{1,1},{3,1}},
+    {{2,2},{1,2},{2,1},{2,2},{3,1},{2,2}}
 };
-constexpr std::array<Floor, 5> floors{{
-    {1, 0},
-    {1, 1},
-    {2, 1},
-    {2, 2},
-    {0, 0, true}
-}};
+constexpr Encounter temporaryElite{1,1};
 constexpr std::array<Vector2, 4> spawnPoints{{
     roomPoint(0.20f, 0.20f), roomPoint(0.80f, 0.80f),
     roomPoint(0.80f, 0.20f), roomPoint(0.20f, 0.80f)
 }};
-constexpr bool validFloors() {
-    for (Floor floor : floors) {
-        int count = floor.chasers + floor.shooters;
-        if (floor.boss) {
-            if (count != 0) return false;
-            continue;
-        }
-        if (floor.chasers < 0 || floor.shooters < 0 || count == 0 ||
-            count > static_cast<int>(spawnPoints.size())) return false;
-    }
-    return true;
-}
-static_assert(validFloors(), "Each floor needs one spawn point per enemy");
 constexpr int enemyDamage = 10;
 constexpr Vector2 bossSpawn = spawnPoints[2];
 constexpr float bossRadius = 42;
 static_assert(insideRoom(playerSpawn, radius) && insideRoom(bossSpawn, bossRadius));
 constexpr int bossHealth = 360;
+constexpr int finalBossHealth = 680;
 constexpr int bossDamage = 15;
 constexpr float dashWarning = 0.8f;
 constexpr float dashSpeed = 740;

@@ -55,32 +55,20 @@ void layoutTests() {
 void floorTests() {
     Room game(42);
     game.start();
-    for (int n=1;n<=Room::floorCount;++n) {
-        const auto& enemies=game.combat.enemies;
-        check(game.floorNumber==n && game.screen==Screen::Battle &&
-              enemies.size()==(n==5 ? 1u : unsigned(n)), "five original encounters");
-        check(insideRoom(game.player.position(),radius) &&
-              Vector2Distance(game.player.position(),playerSpawn)==0, "player spawn");
-        for (const auto& e : enemies) {
-            check(insideRoom(e->center,e->hitRadius) &&
-                  Vector2Distance(e->center,playerSpawn)>radius+e->hitRadius, "enemy spawn");
-            for (const auto& other : enemies) if (other!=e)
-                check(Vector2Distance(e->center,other->center)>e->hitRadius+other->hitRadius,
-                      "distinct spawns");
-            e->takeDamage(999);
-        }
-        game.update(.01f,{},{},false,false,false);
-        if (n<Room::floorCount) {
-            check(game.screen==Screen::Reward,"reward before gate");
-            game.choose(0);
-            game.nextFloor();
-        }
-    }
-    check(game.screen==Screen::Victory && game.kills==11,"victory");
+    check(game.screen==Screen::Battle && game.floorNumber==1 && game.roomCount()==6 &&
+          game.combat.enemies.empty() && !game.locked(), "safe entrance");
+    check(insideRoom(game.player.position(),radius) &&
+          Vector2Distance(game.player.position(),playerSpawn)==0, "player spawn");
 #ifndef NDEBUG
-    game.testBoss();
-    check(game.floorNumber==5 && game.combat.enemies.size()==1 &&
-          dynamic_cast<Boss*>(game.combat.enemies.front().get()),"F5");
+    for (int n : {5,10}) {
+        game.testBoss(n);
+        check(game.floorNumber==n && game.liveBoss() && game.locked() &&
+              game.currentRoom().id==game.currentFloor().exitId,"debug boss");
+        game.combat.enemies.at(0)->takeDamage(999);
+        game.update(0,{},{},false,false,false);
+        check(!game.liveBoss() && (n==5 ? game.hasStairs() && game.screen==Screen::Battle :
+               !game.hasStairs() && game.screen==Screen::Victory),"debug boss result");
+    }
 #endif
 }
 

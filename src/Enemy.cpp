@@ -60,8 +60,9 @@ void Shooter::update(float dt, Player& player, std::vector<Shot>& shots) {
     }
 }
 
-Boss::Boss(Vector2 playerPosition) : Enemy(bossSpawn, false) {
-    hp = bossHealth;
+Boss::Boss(Vector2 playerPosition, Vector2 spawn, int health)
+    : Enemy(spawn, false), maxHp(health) {
+    hp = maxHp;
     hitRadius = bossRadius;
     lockDash(playerPosition);
 }

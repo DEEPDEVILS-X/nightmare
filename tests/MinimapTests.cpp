@@ -18,7 +18,7 @@ bool same(Vector2 a,Vector2 b) { return near(a.x,b.x) && near(a.y,b.y); }
 
 void movement() {
     Room game(1);
-    game.previewFloor();
+    game.start();
     const auto start=build(game);
     check(near(start.size*start.size,15*15*2.5f),"room area multiplied by 2.5");
     check(same(center,{110.5f,129.5f}) && same(start.cells[0].position,center),"panel center");
@@ -51,7 +51,7 @@ void movement() {
 
 void route() {
     Room g(2);
-    g.previewFloor();
+    g.start();
     auto use=[&](bool down){g.update(0,{}, {560,420},false,false,false,true,down);};
     g.player.enterRoom({1102,420},false);
     auto before=build(g);
@@ -87,8 +87,8 @@ void route() {
     check(g.currentRoom().id==1 && back.cells[1].cleared && back.cells[4].visited &&
           back.cells[4].icon==Kind::Chest && !back.cells[5].icon,"revisit");
     g.start();
-    auto legacy=build(g);
-    check(legacy.cells.size()==1 && legacy.passages.empty(),"legacy single room");
+    auto reset=build(g);
+    check(reset.cells.size()==6 && !reset.cells[1].visited && !reset.cells[4].icon,"fresh map");
 }
 
 void bounds() {

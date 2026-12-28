@@ -167,7 +167,7 @@ void title(float open,int look) {
     rule(515,256);
     prompt("PRESS ENTER",550,284);
 #ifndef NDEBUG
-    center("F4   FLOOR PREVIEW       F5   BOSS TEST",632,18,gold);
+    center("F5   FLOOR 5 BOSS       F10   FINAL BOSS",632,18,gold);
 #endif
 }
 
@@ -176,8 +176,14 @@ void doors(const Room& game,int look,float time,float eventTime) {
     for (int i=0;i<4;++i) {
         int target=current.neighbors[i];
         if (target==Dungeon::noRoom) continue;
-        if (i==0) {
+        bool mainPath=target==current.nextOnMainPath;
+        if (i==0 && current.kind!=Dungeon::Kind::Boss) {
             Shrine::doorway(!game.locked(),look,time,eventTime);
+            if (!game.locked()) {
+                for (int j=0;j<3;++j)
+                    DrawRectangle(int(Layout::north.x)-28-j*5,int(Layout::north.y)-16+j*6,
+                                  56+j*10,3,mainPath ? gold : mint);
+            }
             continue;
         }
         auto slot=Layout::doorSlots[i];
@@ -187,7 +193,7 @@ void doors(const Room& game,int look,float time,float eventTime) {
         if (game.locked()) {
             for (int j=-5;j<=5;++j)
                 for (int sign : {-1,1}) {
-                    int dx=i==2 ? j*5 : sign*j*3, dy=i==2 ? sign*j : j*5;
+                    int dx=i%2==0 ? j*5 : sign*j*3, dy=i%2==0 ? sign*j : j*5;
                     DrawEllipse(x+dx,y+dy,5,3,brass);
                     DrawEllipse(x+dx,y+dy,3,1,night);
                 }
@@ -195,9 +201,8 @@ void doors(const Room& game,int look,float time,float eventTime) {
             DrawRectangle(x-12,y,24,2,red);
             continue;
         }
-        bool mainPath=target==current.nextOnMainPath;
         Color edge=mainPath ? gold : mint;
-        if (i==2) {
+        if (i%2==0) {
             for (int j=-1;j<=1;++j) DrawRectangle(x-22-j*4,y+j*4,44+j*8,2,edge);
         } else {
             int sign=i==1 ? 1 : -1;
@@ -228,18 +233,32 @@ void roomObject(Dungeon::Kind kind) {
 }
 
 static const char* explorationHint(const Room& game) {
+    if (game.locked() && game.currentRoom().kind==Dungeon::Kind::Elite)
+        return "ELITE PLACEHOLDER    -    DEFEAT BOTH ENEMIES";
     if (game.locked()) return "DOORS LOCKED    -    DEFEAT ALL ENEMIES";
     int door=game.nearbyDoor();
     if (door!=Dungeon::noRoom) {
         constexpr const char* names[]={"NORTH","EAST","SOUTH","WEST"};
-        return TextFormat("[E]  GO %s    -    ROOM %d",names[door],game.currentRoom().neighbors[door]);
+        int target=game.currentRoom().neighbors[door];
+        const auto& next=game.currentFloor().rooms.at(target);
+        if (next.kind==Dungeon::Kind::Boss && game.floorNumber==Room::floorCount)
+            return "[E]  FINAL BATTLE    -    NO RETURN";
+        if (next.kind==Dungeon::Kind::Elite && !next.cleared)
+            return "[E]  ENTER ELITE ROOM    -    PLACEHOLDER FIGHT";
+        return TextFormat("[E]  GO %s    -    ROOM %d",names[door],target);
+    }
+    if (game.hasStairs()) {
+        if (!game.nearObject()) return "MOVE TO THE STAIRS IN THE CENTER";
+        if (game.confirming()) return game.pendingElite() ?
+            "REWARDS AND ELITE REMAIN    [E] AGAIN TO DESCEND    ESC CANCEL" :
+            "UNCLAIMED REWARDS    [E] AGAIN TO DESCEND    ESC CANCEL";
+        return TextFormat("[E]  DESCEND TO FLOOR %d",game.floorNumber+1);
     }
     if (game.nearObject()) {
         bool chest=game.currentRoom().kind==Dungeon::Kind::Chest;
         if (game.inspecting()) return chest ? "CHEST PREVIEW  -  NO ITEMS YET" : "SHRINE PREVIEW  -  NO BLESSINGS YET";
         return chest ? "[E]  INSPECT CHEST" : "[E]  INSPECT SHRINE";
     }
-    if (game.currentRoom().kind==Dungeon::Kind::Stairs) return "STAIRS REACHED    -    PREVIEW ENDS HERE";
     return "APPROACH A DOOR AND PRESS [E]    -    GOLD MARKS THE MAIN PATH";
 }
 
@@ -247,6 +266,13 @@ void hud(const Room& game) {
     const Player& player=game.player;
     const auto& s=player.attributes();
     Minimap::draw(Minimap::build(game));
+    constexpr auto map=Layout::minimap;
+    constexpr int labelSize=18;
+    static_assert(map.y>=labelSize+4, "Leave padding above the minimap");
+    const char* floorLabel=TextFormat("FLOOR  %d / %d",game.floorNumber,Room::floorCount);
+    DrawRectangleRec({map.x,0,map.width,map.y},night);
+    DrawText(floorLabel,int(map.x+(map.width-MeasureText(floorLabel,labelSize))/2),
+             int(map.y-labelSize)/2,labelSize,gold);
     int x=int(Layout::hp.x), y=int(Layout::hp.y);
     plaque(x,y,int(Layout::hp.width),int(Layout::hp.height));
     heart(x+41,y+40);
@@ -259,49 +285,34 @@ void hud(const Room& game) {
     const auto status=Layout::status;
     x=int(status.x); y=int(status.y);
     plaque(x,y,int(status.width),int(status.height));
-    if (game.exploring()) {
-        DrawText(TextFormat("F1   ROOM %d",game.currentRoom().id),x+12,y+14,20,bone);
-        DrawText(TextFormat("VISITED %d/%d",game.visitedCount(),game.roomCount()),x+12,y+40,16,gold);
-        DrawText(TextFormat("KILLS %d",game.kills),x+12,y+61,16,gold);
-    } else {
-        DrawText(TextFormat("FLOOR %d / %d",game.floorNumber,Room::floorCount),x+12,y+16,20,bone);
-        DrawText("VISITED  1 / 1",x+12,y+48,16,gold);
-    }
+    DrawText(TextFormat("ROOM %d",game.currentRoom().id),x+12,y+14,18,bone);
+    DrawText(TextFormat("VISITED %d/%d",game.visitedCount(),game.roomCount()),x+12,y+40,16,gold);
+    DrawText(TextFormat("KILLS %d",game.kills),x+12,y+61,16,gold);
     DrawRectangle(x+10,y+86,136,2,shade);
     weapon(x+12,y+100,false,!player.usingBow());
     weapon(x+12,y+162,true,player.usingBow());
     roll(x+12,y+222,player.cooldown(),s.rollDelay);
     DrawRectangle(x+10,y+278,136,2,shade);
     DrawText("OBJECTIVE",x+12,y+289,14,gold);
-    const Boss* boss=nullptr;
-    for (const auto& enemy : game.combat.enemies) {
-        if (enemy->hp<=0) continue;
-        boss=dynamic_cast<const Boss*>(enemy.get());
-        if (boss) break;
-    }
-    const char* goal=boss ? "SLAY THE WATCHER" : "CLEAR THE ROOM";
-    if (game.exploring() && !game.locked())
-        goal=game.currentRoom().kind==Dungeon::Kind::Stairs ? "STAIRS REACHED" : "EXPLORE";
+    const Boss* boss=game.liveBoss();
+    const char* goal=game.hasStairs() ? "DESCEND" : "EXPLORE";
+    if (game.locked()) goal=boss ? "SLAY THE WATCHER" : "CLEAR THE ROOM";
     if (game.screen==Screen::Reward) goal="PICK AN UPGRADE";
-    if (game.screen==Screen::Cleared) goal="ENTER THE GATE";
     if (game.screen==Screen::Victory) goal="VICTORY";
     if (game.screen==Screen::Defeat) goal="DEFEAT";
     int size=16;
     while (size>10 && MeasureText(goal,size)>int(status.width)-20) --size;
     DrawText(goal,x+12,y+312,size,bone);
 
-    if (game.screen==Screen::Battle && game.exploring()) {
-        center(explorationHint(game),694,18,mint);
-    } else if (game.screen==Screen::Battle && boss) {
+    if (game.screen==Screen::Battle && boss) {
         const auto bar=Layout::bossBar;
         plaque(int(bar.x),int(bar.y),int(bar.width),int(bar.height));
-        health(int(bar.x)+6,int(bar.y)+3,int(bar.width)-12,boss->hp,bossHealth);
-        DrawText(TextFormat("WATCHER  %d/%d",boss->hp,bossHealth),142,696,18,bone);
+        health(int(bar.x)+6,int(bar.y)+3,int(bar.width)-12,boss->hp,boss->maxHp);
+        DrawText(TextFormat("WATCHER  %d/%d",boss->hp,boss->maxHp),142,696,18,bone);
         DrawText("RMB  ROLL   ESC  PAUSE",938,696,16,mint);
     } else if (game.screen==Screen::Battle) {
-        center("WASD  MOVE     LMB  ATTACK     Q  SWITCH     RMB  ROLL     ESC  PAUSE",694,18);
+        center(explorationHint(game),694,18,mint);
     } else if (game.screen==Screen::Reward) center("[1]   [2]   [3]    CHOOSE",694,18,mint);
-    else if (game.screen==Screen::Cleared) center("[E]   NEXT FLOOR",694,18,mint);
 }
 
 void overlay(const Room& game,float time,float open,int look) {
@@ -315,13 +326,6 @@ void overlay(const Room& game,float time,float open,int look) {
         stats(game.player.attributes());
     } else if (game.screen==Screen::Reward) {
         rewards(game,time);
-    } else if (game.screen==Screen::Cleared) {
-        Upgrade chosen=game.offers[game.selected];
-        center(upgradeLabel(chosen),138,24,gold);
-        center(resultText(chosen,game.player.attributes()),185,24);
-        gate();
-        prompt(TextFormat("[ E ]   ENTER FLOOR %d",game.floorNumber+1),489,392);
-        stats(game.player.attributes());
     } else {
         bool lost=game.screen==Screen::Defeat;
         if (!lost) Shrine::reflection(1126,612,time);

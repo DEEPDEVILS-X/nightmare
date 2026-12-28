@@ -38,7 +38,7 @@ void clear(Room& game) {
 
 void route() {
     Room g(42);
-    g.previewFloor();
+    g.start();
     for (int i=0;i<60;++i) tick(g,false,{},.05f);
     check(g.currentRoom().id==0 && g.roomCount()==6 && g.visitedCount()==1 &&
           g.kills==0 && !g.locked() && g.screen==Screen::Battle, "safe entrance");
@@ -101,7 +101,7 @@ void route() {
 
 void transition() {
     Room g(7);
-    g.previewFloor();
+    g.start();
     g.player.takeHit();
     g.player.upgrade(Upgrade::Damage);
     place(g,1102,420);
@@ -134,7 +134,7 @@ void transition() {
     check(g.screen==Screen::Defeat && !g.currentRoom().cleared, "death priority");
     g.returnToTitle();
     g.start();
-    check(!g.exploring() && g.kills==0 && g.combat.enemies.size()==1, "legacy Enter");
+    check(g.exploring() && g.kills==0 && g.combat.enemies.empty(), "safe Enter");
 }
 }
 

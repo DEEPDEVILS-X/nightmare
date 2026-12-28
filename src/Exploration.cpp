@@ -11,18 +11,69 @@ constexpr float wallDistance(int direction) {
 }
 }
 
-#if !defined(NDEBUG) || defined(EXPLORATION_TEST)
-void Room::previewFloor() {
-    player = Player{};
-    selected = -1;
-    kills = 0;
-    floorNumber = 1;
-    map = Dungeon::generate(floorNumber);
-    useHeld = false;
-    enterRoom(0, playerSpawn);
-    screen = Screen::Battle;
+void Room::start() {
+    beginRun(1);
+}
+
+#ifndef NDEBUG
+void Room::testBoss(int number) {
+    assert(number==5 || number==floorCount);
+    beginRun(number);
 }
 #endif
+
+void Room::beginRun(int number) {
+    player = Player{};
+    offers = {};
+    selected = -1;
+    kills = 0;
+    useHeld = false;
+    runSeed = rng();
+    loadFloor(number, number!=1);
+}
+
+void Room::loadFloor(int number, bool atBoss) {
+    floorNumber = number;
+#if defined(NDEBUG) && !defined(FIXED_LAYOUT)
+    map = Dungeon::generateSeeded(number,runSeed);
+#else
+    map = Dungeon::generate(number);
+#endif
+    enterRoom(atBoss ? map.exitId : 0,playerSpawn);
+    screen = Screen::Battle;
+}
+
+void Room::returnToTitle() {
+    map = {};
+    combat = Combat{};
+    encounterActive = confirmStairs = showingNote = false;
+    screen = Screen::Title;
+}
+
+void Room::pauseOrResume() {
+    if (confirmStairs) confirmStairs = false;
+    else if (screen==Screen::Battle) screen = Screen::Paused;
+    else if (screen==Screen::Paused) screen = Screen::Battle;
+}
+
+bool Room::hasStairs() const {
+    if (!exploring() || floorNumber==floorCount) return false;
+    const auto& r = currentRoom();
+    return r.kind==Dungeon::Kind::Stairs || (r.kind==Dungeon::Kind::Boss && r.cleared);
+}
+
+bool Room::pendingElite() const {
+    for (const auto& r : map.rooms)
+        if (r.kind==Dungeon::Kind::Elite && !r.cleared) return true;
+    return false;
+}
+
+const Boss* Room::liveBoss() const {
+    if (!encounterActive || currentRoom().kind!=Dungeon::Kind::Boss) return nullptr;
+    for (const auto& e : combat.enemies)
+        if (e->hp>0) return dynamic_cast<const Boss*>(e.get());
+    return nullptr;
+}
 
 int Room::visitedCount() const {
     return static_cast<int>(std::count_if(map.rooms.begin(), map.rooms.end(),
@@ -45,7 +96,7 @@ int Room::nearbyDoor() const {
 bool Room::nearObject() const {
     if (!exploring()) return false;
     auto kind = currentRoom().kind;
-    return (kind == Dungeon::Kind::Chest || kind == Dungeon::Kind::Shrine) &&
+    return (kind == Dungeon::Kind::Chest || kind == Dungeon::Kind::Shrine || hasStairs()) &&
            Vector2Distance(player.position(), playerSpawn) <= objectReach;
 }
 
@@ -57,6 +108,14 @@ bool Room::interact() {
         enterRoom(target, Vector2Subtract(playerSpawn, offset));
         return true; // Do not send this frame's input to the destination.
     }
+    if (nearObject() && hasStairs()) {
+        bool unclaimed = std::any_of(map.rooms.begin(),map.rooms.end(),[](const Dungeon::Room& r) {
+            return (r.kind==Dungeon::Kind::Chest || r.kind==Dungeon::Kind::Shrine) && !r.claimed;
+        });
+        if (!confirmStairs && (unclaimed || pendingElite())) confirmStairs = true;
+        else loadFloor(floorNumber+1,false);
+        return true;
+    }
     if (nearObject()) showingNote = true;
     return false;
 }
@@ -65,9 +124,12 @@ void Room::enterRoom(int id, Vector2 spawn) {
     roomId = id;
     auto& destination = map.rooms.at(id);
     destination.visited = true;
-    showingNote = false;
+    confirmStairs = showingNote = false;
     combat = Combat{};
-    encounterActive = destination.kind == Dungeon::Kind::Battle && !destination.cleared;
+    using Dungeon::Kind;
+    auto kind = destination.kind;
+    encounterActive = !destination.cleared &&
+        (kind==Kind::Battle || kind==Kind::Boss || kind==Kind::Elite);
     assert(insideRoom(spawn, radius));
     player.enterRoom(spawn, encounterActive);
     if (!encounterActive) return;
@@ -76,9 +138,66 @@ void Room::enterRoom(int id, Vector2 spawn) {
     std::stable_sort(points.begin(), points.end(), [spawn](Vector2 a, Vector2 b) {
         return Vector2DistanceSqr(a, spawn) > Vector2DistanceSqr(b, spawn);
     });
-    combat.enemies.push_back(std::make_unique<Chaser>(points[0]));
-    if (id == 2) combat.enemies.push_back(std::make_unique<Shooter>(points[1]));
+    if (kind==Kind::Boss) {
+        int health = floorNumber==floorCount ? finalBossHealth : bossHealth;
+        combat.enemies.push_back(std::make_unique<Boss>(spawn,points[0],health));
+    } else {
+        Encounter group = temporaryElite;
+        if (kind==Kind::Battle) {
+            int index = 0;
+            for (int i=0; i<id; ++i)
+                if (map.rooms[i].kind==Kind::Battle) ++index;
+            assert(index<6);
+            group = battles[floorNumber-1][index];
+        }
+        int count = group.chasers + group.shooters;
+        assert(count>0 && count<=int(points.size()) && group.shooters<=2);
+        for (int i=0; i<group.chasers; ++i)
+            combat.enemies.push_back(std::make_unique<Chaser>(points[i]));
+        for (int i=group.chasers; i<count; ++i)
+            combat.enemies.push_back(std::make_unique<Shooter>(points[i]));
+    }
     for (const auto& enemy : combat.enemies)
         assert(insideRoom(enemy->center, enemy->hitRadius));
     combat.update(0, player);
+}
+
+void Room::finishEncounter() {
+    auto& cleared = map.rooms[roomId];
+    cleared.cleared = true;
+    encounterActive = false;
+    combat.shots.clear();
+    combat.arrows.clear();
+    if (floorNumber==floorCount && cleared.kind==Dungeon::Kind::Boss) {
+        screen = Screen::Victory;
+        combat = Combat{};
+    }
+}
+
+void Room::update(float dt, Vector2 movement, Vector2 mouse, bool roll, bool swap, bool attack,
+                  bool mouseValid, bool useDown) {
+    const bool pressed = useDown && !useHeld;
+    useHeld = useDown;
+    if (screen!=Screen::Battle) return;
+    if (pressed && interact()) return;
+    dt = std::clamp(dt,0.f,maxFrameTime);
+    player.update(dt,movement,mouse,roll && mouseValid,mouseValid);
+    if (swap) player.switchWeapon();
+    combat.update(dt,player);
+    if (attack && mouseValid) player.attack(combat);
+    if (!nearObject()) confirmStairs = showingNote = false;
+
+    auto& enemies = combat.enemies;
+    auto dead = std::remove_if(enemies.begin(),enemies.end(),
+                               [](const auto& e) { return e->hp==0; });
+    int defeated = static_cast<int>(enemies.end()-dead);
+    kills += defeated;
+    enemies.erase(dead,enemies.end());
+    if (player.health()==0) {
+        screen = Screen::Defeat;
+        encounterActive = false;
+        combat = Combat{};
+    } else if (encounterActive && defeated>0 && enemies.empty()) {
+        finishEncounter();
+    }
 }

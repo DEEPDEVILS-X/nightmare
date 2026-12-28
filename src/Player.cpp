@@ -2,12 +2,6 @@
 #include "raymath.h"
 #include <algorithm>
 
-void Player::enterFloor() {
-    enterRoom(Balance::playerSpawn, true);
-    aim = {1, 0};
-    cooldownLeft = 0;
-}
-
 void Player::enterRoom(Vector2 spawn, bool newBattle) {
     center = spawn;
     rollDirection = {};
