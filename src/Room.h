@@ -5,13 +5,13 @@
 #include <random>
 #include <cassert>
 
-enum class Screen { Title, Battle, Paused, Reward, LevelUp, Victory, Defeat };
+enum class Screen { Title, Battle, Paused, Reward, Chest, LevelUp, Descending, Victory, Defeat };
 
 struct Room {
     explicit Room(unsigned seed = std::random_device{}()) : rng(seed) {}
 
     Experience experience;
-    bool choosing() const { return screen==Screen::Reward || screen==Screen::LevelUp; }
+    bool choosing() const { return screen==Screen::Reward || screen==Screen::Chest || screen==Screen::LevelUp; }
     const std::vector<Upgrade>& offers() const;
     void choose(int index);
     void openLevelUp();
@@ -28,7 +28,6 @@ struct Room {
     int roomCount() const { return static_cast<int>(map.rooms.size()); }
     bool locked() const { return encounterActive; }
     bool nearObject() const;
-    bool inspecting() const { return showingNote; }
     int nearbyDoor() const;
 
     void start();
@@ -39,23 +38,28 @@ struct Room {
     void pauseOrResume();
     bool hasStairs() const;
     bool confirming() const { return confirmStairs; }
+    float gateOpening() const {
+        float t = std::min(1.f, gateTime / Balance::gateOpenTime);
+        return t*t*(3-2*t);
+    }
     bool pendingElite() const;
     const Boss* liveBoss() const;
     void update(float dt, Vector2 movement, Vector2 mouse, bool roll, bool swap, bool attack,
-                bool mouseValid = true, bool useDown = false);
+                bool mouseValid = true, bool useDown = false, bool drinkPressed = false);
 
 private:
     Screen afterLevel = Screen::Battle;
     void openShrine();
+    void openChest();
     void awardKills(int count);
     std::mt19937 rng;
     unsigned runSeed = 0;
     Dungeon::Floor map{};
     int roomId = 0;
     bool encounterActive = false;
-    bool showingNote = false;
     bool useHeld = false;
     bool confirmStairs = false;
+    float gateTime = 0;
     void beginRun(int number);
     void loadFloor(int number, bool atBoss);
     bool interact();

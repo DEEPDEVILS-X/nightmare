@@ -66,7 +66,11 @@ void visit(Room& g, Totals& totals, bool full) {
                 check(g.screen==Screen::Reward && !r.claimed && !g.offers().empty(),"shrine preview");
                 g.choose(0);
                 check(r.claimed && g.screen==Screen::Battle,"shrine claimed");
-            } else check(g.inspecting() && !r.claimed && g.screen==Screen::Battle,"safe chest");
+            } else {
+                check(g.screen==Screen::Chest && !r.claimed && !g.offers().empty(),"chest");
+                g.choose(0);
+                check(r.claimed && g.screen==Screen::Battle,"chest claimed");
+            }
         }
     }
     if (count>0) {
@@ -125,19 +129,23 @@ void descend(Room& g, bool full) {
     }
     g.player.enterRoom(Balance::playerSpawn,false);
     tick(g);
-    tick(g,true);
-    tick(g,true);
-    check(g.confirming() && g.floorNumber==n,"hold E cannot descend");
-    g.pauseOrResume();
-    check(!g.confirming() && g.screen==Screen::Battle,"escape cancel");
-    tick(g);
-    tick(g,true);
-    for (int i=0;i<5;++i) tick(g,false,{1,0},.05f);
-    check(!g.confirming() && !g.nearObject(),"walk away cancel");
-    g.player.enterRoom(Balance::playerSpawn,false);
-    tick(g,true);
-    check(g.confirming(),"repeat prompt");
-    tick(g);
+    if (!full) {
+        tick(g,true);
+        tick(g,true);
+        check(g.confirming() && g.floorNumber==n,"hold E cannot descend");
+        tick(g,true,{},.05f);
+        check(g.gateOpening()>0,"gate opens while confirming");
+        g.pauseOrResume();
+        check(!g.confirming() && g.gateOpening()==0 && g.screen==Screen::Battle,"escape cancel");
+        tick(g);
+        tick(g,true);
+        for (int i=0;i<5;++i) tick(g,false,{1,0},.05f);
+        check(!g.confirming() && g.gateOpening()==0 && !g.nearObject(),"walk away cancel");
+        g.player.enterRoom(Balance::playerSpawn,false);
+        tick(g,true);
+        check(g.confirming(),"repeat prompt");
+        tick(g);
+    }
     if (n==1) {
         g.player.switchWeapon();
         g.player.upgrade(Upgrade::Damage);
@@ -149,10 +157,19 @@ void descend(Room& g, bool full) {
     const auto progress=g.experience;
     float remaining=g.player.cooldown();
     tick(g,true);
+    check(g.screen==Screen::Descending && g.floorNumber==n,"no instant floor skip");
+    for (int i=0;i<6;++i) tick(g,true,{},.05f);
+    check(g.gateOpening()>0 && g.gateOpening()<1,"mouth partially open");
+    for (int i=0;i<7;++i) tick(g,true,{},.05f);
+    check(g.gateOpening()==1 && g.floorNumber==n,"open gate held before travel");
+    for (int i=0;i<6 && g.screen==Screen::Descending;++i) tick(g,true,{},.05f);
+    check(g.gateOpening()==0,"reset gate");
     check(g.floorNumber==n+1 && g.currentRoom().id==0 && g.visitedCount()==1 &&
           !g.confirming() && !g.locked() && g.screen==Screen::Battle,"next safe entrance");
     check(g.kills==kills && g.player.health()==stats.hp && g.player.attributes().arrow==stats.arrow &&
           g.player.attributes().stacks==stats.stacks && g.player.attributes().sword==stats.sword &&
+          g.player.attributes().potions==stats.potions && g.player.attributes().whetstones==stats.whetstones &&
+          g.player.attributes().frenzyRooms==stats.frenzyRooms &&
           g.experience.level==progress.level && g.experience.xp==progress.xp &&
           g.player.usingBow() && !g.player.rolling() && g.player.cooldown()==remaining,"floor inheritance");
     check(g.combat.arrows.empty() && g.combat.shots.empty() && !g.combat.slashLeft,"transient cleanup");
@@ -177,7 +194,7 @@ void run(bool full) {
           totals.elites==(full ? 3 : 0) && totals.rooms==(full ? 80 : 48),"route totals");
     g.start();
     check(g.floorNumber==1 && g.kills==0 && g.player.health()==100 && g.experience.level==1 && !g.experience.xp && !g.player.usingBow() &&
-          g.player.attributes().arrow==18 && g.player.cooldown()==0 && g.visitedCount()==1 &&
+          g.player.attributes().arrow==18 && g.player.attributes().potions==1 && g.player.cooldown()==0 && g.visitedCount()==1 &&
           !g.confirming() && !g.locked() && g.screen==Screen::Battle,"fresh run");
 }
 }

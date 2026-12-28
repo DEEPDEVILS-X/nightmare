@@ -21,6 +21,7 @@ struct Room {
     bool cleared = false;
     bool claimed = false;
     std::vector<Upgrade> shrineOffers;
+    std::vector<Upgrade> chestOffers;
 
     int neighbor(Direction direction) const {
         return neighbors[static_cast<int>(direction)];

@@ -25,7 +25,7 @@ inline void frame(int floor, bool unlocked, int look, float time, float eventTim
     if (floor <= 4) Shrine::doorway(unlocked, look, time, floor==1 ? eventTime : -1.f);
 }
 
-inline void gate() {
-    Shrine::exitGate();
+inline void gate(float opening) {
+    Shrine::exitGate(opening);
 }
 }

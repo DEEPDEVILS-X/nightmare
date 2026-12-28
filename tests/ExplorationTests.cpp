@@ -70,9 +70,10 @@ void route() {
     check(!g.nearObject(),"outside inspection radius");
     place(g,612,420);
     tick(g,true);
-    check(g.inspecting() && g.screen==Screen::Battle, "chest note");
+    check(g.screen==Screen::Chest, "chest opened");
+    g.pauseOrResume();
     cross(g,560,822,1,{560,60});
-    check(!g.inspecting() && g.currentRoom().cleared && g.combat.enemies.empty(), "safe revisit");
+    check(g.currentRoom().cleared && g.combat.enemies.empty(), "safe revisit");
     cross(g,18,420,0,{1060,420});
     cross(g,1102,420,1,{60,420});
     check(g.kills==1 && g.visitedCount()==3 && !g.player.isInvincible(), "no duplicate kills");

@@ -33,6 +33,7 @@ void Room::beginRun(int number) {
 }
 
 void Room::loadFloor(int number, bool atBoss) {
+    gateTime = 0;
     floorNumber = number;
 #if defined(NDEBUG) && !defined(FIXED_LAYOUT)
     map = Dungeon::generateSeeded(number,runSeed);
@@ -46,14 +47,17 @@ void Room::loadFloor(int number, bool atBoss) {
 void Room::returnToTitle() {
     map = {};
     combat = Combat{};
-    encounterActive = confirmStairs = showingNote = false;
+    encounterActive = confirmStairs = false;
     screen = Screen::Title;
 }
 
 void Room::pauseOrResume() {
-    if (screen==Screen::Reward) screen = Screen::Battle;
+    if (screen==Screen::Reward || screen==Screen::Chest) screen = Screen::Battle;
     else if (screen==Screen::LevelUp) screen = afterLevel;
-    else if (confirmStairs) confirmStairs = false;
+    else if (confirmStairs) {
+        confirmStairs = false;
+        gateTime = 0;
+    }
     else if (screen==Screen::Battle) screen = Screen::Paused;
     else if (screen==Screen::Paused) screen = Screen::Battle;
 }
@@ -115,14 +119,20 @@ bool Room::interact() {
             return (r.kind==Dungeon::Kind::Chest || r.kind==Dungeon::Kind::Shrine) && !r.claimed;
         });
         if (!confirmStairs && (unclaimed || pendingElite())) confirmStairs = true;
-        else loadFloor(floorNumber+1,false);
+        else {
+            confirmStairs = false;
+            screen = Screen::Descending;
+        }
         return true;
     }
     if (nearObject() && currentRoom().kind==Dungeon::Kind::Shrine) {
         openShrine();
         return true;
     }
-    if (nearObject()) showingNote = true;
+    if (nearObject() && currentRoom().kind==Dungeon::Kind::Chest) {
+        openChest();
+        return true;
+    }
     return false;
 }
 
@@ -130,7 +140,7 @@ void Room::enterRoom(int id, Vector2 spawn) {
     roomId = id;
     auto& destination = map.rooms.at(id);
     destination.visited = true;
-    confirmStairs = showingNote = false;
+    confirmStairs = false;
     combat = Combat{};
     using Dungeon::Kind;
     auto kind = destination.kind;
@@ -171,6 +181,7 @@ void Room::enterRoom(int id, Vector2 spawn) {
 void Room::finishEncounter() {
     auto& cleared = map.rooms[roomId];
     cleared.cleared = true;
+    player.onClear();
     encounterActive = false;
     combat.shots.clear();
     combat.arrows.clear();
@@ -181,17 +192,29 @@ void Room::finishEncounter() {
 }
 
 void Room::update(float dt, Vector2 movement, Vector2 mouse, bool roll, bool swap, bool attack,
-                  bool mouseValid, bool useDown) {
+                  bool mouseValid, bool useDown, bool drinkPressed) {
     const bool pressed = useDown && !useHeld;
     useHeld = useDown;
+    dt = std::clamp(dt,0.f,maxFrameTime);
+    // Both direct and confirmed travel finish the same opening animation.
+    if (screen==Screen::Descending) {
+        gateTime += dt;
+        if (gateTime>=gateOpenTime+gateHoldTime) loadFloor(floorNumber+1,false);
+        return;
+    }
     if (screen!=Screen::Battle) return;
     if (pressed && interact()) return;
-    dt = std::clamp(dt,0.f,maxFrameTime);
+    if (confirmStairs) gateTime = std::min(gateOpenTime,gateTime+dt);
+    bool wasRolling = player.rolling();
     player.update(dt,movement,mouse,roll && mouseValid,mouseValid);
+    if (drinkPressed && !wasRolling) player.drinkPotion();
     if (swap) player.switchWeapon();
     combat.update(dt,player);
     if (attack && mouseValid) player.attack(combat);
-    if (!nearObject()) confirmStairs = showingNote = false;
+    if (confirmStairs && !nearObject()) {
+        confirmStairs = false;
+        gateTime = 0;
+    }
 
     auto& enemies = combat.enemies;
     auto dead = std::remove_if(enemies.begin(),enemies.end(),

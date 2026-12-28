@@ -16,6 +16,8 @@ public:
     int health() const { return stats.hp; }
     const RunStats& attributes() const { return stats; }
     bool upgrade(Upgrade choice) { return stats.apply(choice); }
+    void drinkPotion() { if (!rolling()) stats.drink(); }
+    void onClear() { stats.onClear(); }
     float cooldown() const { return cooldownLeft; }
     bool rolling() const { return rollLeft > 0; }
     bool isInvincible() const { return rolling() || protection > 0; }

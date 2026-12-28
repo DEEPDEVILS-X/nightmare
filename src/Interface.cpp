@@ -102,6 +102,11 @@ void roll(int x,int y,float cooldown,float delay) {
 }
 const char* upgradeLabel(Upgrade choice) {
     switch (choice) {
+    case Upgrade::Potion: return TextFormat("POTION  +1    [R] HEAL %d",potionHeal);
+    case Upgrade::Whetstone: return TextFormat("WHETSTONE  +%d DMG",whetstoneDamage);
+    case Upgrade::Frenzy: return TextFormat("FRENZY  +%d DMG / %d FIGHTS",frenzyDamage,frenzyDuration);
+    case Upgrade::Heart: return TextFormat("WARM HEART  +%d HP",heartHeal);
+    case Upgrade::Crystal: return TextFormat("CRYSTAL  +%d HP AND MAX HP",crystalHealth);
     case Upgrade::SwordPower: return TextFormat("SWORD DAMAGE  +%d",levelSword);
     case Upgrade::ArrowPower: return TextFormat("DAMAGE PER ARROW  +%d",levelArrow);
     case Upgrade::Vitality: return TextFormat("HP AND MAX HP  +%d",levelHealth);
@@ -117,6 +122,11 @@ const char* upgradeLabel(Upgrade choice) {
 
 const char* resultText(Upgrade choice, const RunStats& stats) {
     switch (choice) {
+    case Upgrade::Potion: return TextFormat("Potions %d / %d",stats.potions,potionLimit);
+    case Upgrade::Heart:
+    case Upgrade::Crystal: return TextFormat("HP %d / %d",stats.hp,stats.maxHp);
+    case Upgrade::Whetstone:
+    case Upgrade::Frenzy:
     case Upgrade::SwordPower:
     case Upgrade::ArrowPower:
     case Upgrade::Damage: return TextFormat("Sword %d    Arrow %d", stats.sword, stats.arrow);
@@ -138,7 +148,9 @@ void stats(const RunStats& s) {
 
 void rewards(const Room& game,float eventTime) {
     bool level=game.screen==Screen::LevelUp;
-    center(level ? TextFormat("LEVEL UP    %d LEFT",game.experience.pending) : "SHRINE BLESSING",135,28);
+    bool shrine=game.screen==Screen::Reward;
+    center(level ? TextFormat("LEVEL UP    %d LEFT",game.experience.pending) :
+           shrine ? "SHRINE BLESSING" : "CHEST    PICK ONE",135,28);
     const auto& choices=game.offers();
     if (choices.empty()) center("ALL BLESSINGS AT MAX",320,22,gold);
     for (int i=0;i<int(choices.size());++i) {
@@ -151,12 +163,12 @@ void rewards(const Room& game,float eventTime) {
         DrawText(TextFormat("[%d]",i+1),410,y+33,24,active ? mint : shade);
         DrawText(upgradeLabel(choice),484,y+17,20,active ? bone : shade);
         DrawText(active ? resultText(choice,preview) : "MAX",484,y+53,18,active ? gold : shade);
-        if (!level) {
+        if (shrine) {
             int k=int(choice);
             DrawText(TextFormat("%d/%d",preview.stacks[k],shrineLimits[k]),840,y+53,16,brass);
         }
     }
-    if (!level && (game.floorNumber==3 || game.floorNumber==4)) {
+    if (shrine && (game.floorNumber==3 || game.floorNumber==4)) {
         Shrine::rewardWalls(game.floorNumber,eventTime,game.player.position().x>=playerSpawn.x);
     } else {
         for (int x : {152,1130}) {
@@ -228,6 +240,13 @@ void doors(const Room& game,int look,float time,float eventTime) {
 void roomObject(Dungeon::Kind kind,bool claimed) {
     int x=int(playerSpawn.x), y=int(playerSpawn.y);
     if (kind==Dungeon::Kind::Chest) {
+        if (claimed) {
+            plaque(x-28,y-32,56,12,panel);
+            plaque(x-28,y-6,56,25,panel);
+            DrawRectangle(x-23,y-3,46,9,night);
+            DrawRectangle(x-25,y+7,50,3,shade);
+            return;
+        }
         plaque(x-28,y-19,56,38,panel);
         DrawRectangle(x-26,y-5,52,4,brass);
         diamond(x,y-3,7,gold);
@@ -270,7 +289,7 @@ static const char* explorationHint(const Room& game) {
     if (game.nearObject()) {
         if (game.currentRoom().kind==Dungeon::Kind::Shrine)
             return game.currentRoom().claimed ? "SHRINE EXHAUSTED" : "[E]  CHOOSE A BLESSING";
-        return game.inspecting() ? "CHEST PREVIEW  -  NO ITEMS YET" : "[E]  INSPECT CHEST";
+        return game.currentRoom().claimed ? "EMPTY CHEST" : "[E]  OPEN CHEST";
     }
     return "APPROACH A DOOR AND PRESS [E]    -    GOLD MARKS THE MAIN PATH";
 }
@@ -293,7 +312,13 @@ void hud(const Room& game) {
     health(x+80,y+44,110,player.health(),s.maxHp);
     const auto bag=Layout::inventory;
     plaque(int(bag.x),int(bag.y),int(bag.width),int(bag.height));
-    DrawText("POTIONS     --",int(bag.x)+24,int(bag.y)+12,18,brass);
+    DrawText(TextFormat("[R] POTIONS  %d/%d",s.potions,potionLimit),
+             int(bag.x)+12,int(bag.y)+12,17,s.potions ? gold : brass);
+    if (s.frenzyRooms>0 || s.whetstones>0) {
+        plaque(int(bag.x),486,int(bag.width),60);
+        DrawText(TextFormat("WHETSTONE  %d/%d",s.whetstones,whetstoneLimit),20,496,16,gold);
+        DrawText(TextFormat("FRENZY  %d FIGHTS",s.frenzyRooms),20,519,16,s.frenzyRooms ? mint : brass);
+    }
 
     const auto& xp=game.experience;
     const auto meter=Layout::experience;

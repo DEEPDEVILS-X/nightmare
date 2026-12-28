@@ -1,5 +1,31 @@
 #include "Room.h"
 
+void Room::openChest() {
+    auto& chest = map.rooms.at(roomId);
+    if (chest.claimed) return;
+    auto& choices = chest.chestOffers;
+    auto eligible = [this](Upgrade item) {
+        RunStats preview = player.attributes();
+        return preview.apply(item);
+    };
+    if (choices.empty()) {
+        for (auto item : {Upgrade::Potion,Upgrade::Whetstone,Upgrade::Frenzy,Upgrade::Heart})
+            if (eligible(item)) choices.push_back(item);
+
+        std::seed_seq seed{runSeed,unsigned(floorNumber),unsigned(roomId),unsigned(chest.kind)};
+        std::mt19937 draw(seed);
+        // Potion is first in the pool whenever it fits in the bag.
+        auto first = choices.begin();
+        if (floorNumber==1 && first!=choices.end() && *first==Upgrade::Potion) ++first;
+        std::shuffle(first,choices.end(),draw);
+        if (choices.size()>2) choices.resize(2);
+    }
+    // Keep disabled slots in place unless the entire saved offer has expired.
+    if (std::none_of(choices.begin(),choices.end(),eligible))
+        choices = {Upgrade::Crystal};
+    screen = Screen::Chest;
+}
+
 void Room::openShrine() {
     auto& shrine = map.rooms.at(roomId);
     if (shrine.claimed) return;
@@ -21,6 +47,7 @@ const std::vector<Upgrade>& Room::offers() const {
     static const std::vector<Upgrade> levelChoices{
         Upgrade::SwordPower, Upgrade::ArrowPower, Upgrade::Vitality};
     if (screen==Screen::LevelUp) return levelChoices;
+    if (screen==Screen::Chest) return currentRoom().chestOffers;
     return currentRoom().shrineOffers;
 }
 
@@ -41,7 +68,7 @@ void Room::openLevelUp() {
 
 void Room::choose(int index) {
     if (!choosing() || index<0 || index>=int(offers().size())) return;
-    if (screen==Screen::Reward && (currentRoom().claimed || !nearObject())) return;
+    if (screen!=Screen::LevelUp && (currentRoom().claimed || !nearObject())) return;
     if (!player.upgrade(offers()[index])) return;
 
     if (screen==Screen::LevelUp) {

@@ -35,6 +35,153 @@ void approach(Room& g) {
     check(g.currentRoom().kind==Dungeon::Kind::Shrine && g.experience.xp==30,"shrine arrival");
 }
 
+void drink(Room& g,bool roll=false) {
+    g.update(.01f,{},Balance::playerSpawn,roll,false,false,true,false,true);
+}
+
+void potions() {
+    Room g(44);
+    g.start();
+    const auto& s=g.player.attributes();
+    drink(g);
+    check(s.potions==1 && s.hp==100,"full health");
+    g.player.takeHit(20);
+    g.pauseOrResume();
+    drink(g);
+    check(s.potions==1 && s.hp==80,"paused potion");
+    g.pauseOrResume();
+    drink(g,true);
+    drink(g);
+    check(s.potions==1 && s.hp==80,"roll potion");
+    for (int i=0;i<20;++i) g.update(.05f,{},{},false,false,false);
+    drink(g);
+    drink(g);
+    check(s.potions==0 && s.hp==100,"80 to 100 once");
+    g.player.takeHit(70);
+    drink(g);
+    check(s.hp==30 && !s.potions,"empty inventory");
+    for (int i=0;i<4;++i) g.player.upgrade(Upgrade::Potion);
+    check(s.potions==3,"inventory cap");
+    pressAt(g,{1102,420});
+    drink(g);
+    check(g.locked() && s.hp==65 && s.potions==2,"combat heal 35");
+    g.player.upgrade(Upgrade::Heart);
+    check(s.hp==90,"instant heal 25");
+    check(g.player.upgrade(Upgrade::Heart) && s.hp==100 &&
+          !g.player.upgrade(Upgrade::Heart),"instant clamp and full rejection");
+}
+
+void reachChest(Room& g) {
+    g.start();
+    pressAt(g,{1102,420});
+    g.combat.enemies.at(0)->takeDamage(999);
+    tick(g);
+    pressAt(g,{560,18});
+    check(g.currentRoom().kind==Dungeon::Kind::Chest,"chest room");
+}
+
+void chests() {
+    Room g(90);
+    reachChest(g);
+    pressAt(g,{613,420});
+    check(g.screen==Screen::Battle,"chest range");
+    pressAt(g,{612,420});
+    auto choices=g.offers();
+    check(g.screen==Screen::Chest && choices.size()==2 && choices[0]==Upgrade::Potion &&
+          choices[1]!=choices[0] && choices[1]!=Upgrade::Heart,"floor one potion and no full heal");
+    g.choose(2);
+    check(!g.currentRoom().claimed && g.screen==Screen::Chest,"no third item");
+    g.pauseOrResume();
+    tick(g,true);
+    check(g.screen==Screen::Battle,"held E cannot reopen");
+    pressAt(g,{560,822});
+    pressAt(g,{560,18});
+    pressAt(g,Balance::playerSpawn);
+    check(g.offers()==choices,"saved chest");
+    g.choose(0);
+    g.choose(0);
+    pressAt(g,{560,822});
+    pressAt(g,{560,18});
+    pressAt(g,Balance::playerSpawn);
+    check(g.screen==Screen::Battle && g.player.attributes().potions==2 &&
+          Minimap::build(g).cells.at(4).claimed && !g.currentFloor().rooms[5].claimed,"one claim only");
+
+    reachChest(g);
+    for (int i=0;i<3;++i) g.player.upgrade(Upgrade::Whetstone);
+    check(!g.player.upgrade(Upgrade::Whetstone) && g.player.attributes().sword==42 &&
+          g.player.attributes().arrow==30,"three stones");
+    g.player.upgrade(Upgrade::Frenzy);
+    pressAt(g,Balance::playerSpawn);
+    check(g.offers().size()==1 && g.offers()[0]==Upgrade::Potion,"one valid option");
+    g.choose(1);
+    check(!g.currentRoom().claimed,"invalid second option");
+    g.pauseOrResume();
+    g.player.upgrade(Upgrade::Potion);
+    g.player.upgrade(Upgrade::Potion);
+    pressAt(g,Balance::playerSpawn);
+    check(g.offers().size()==1 && g.offers()[0]==Upgrade::Crystal,"expired fallback");
+    g.choose(0);
+    g.choose(0);
+    check(g.player.health()==105 && g.player.attributes().maxHp==105,"single crystal");
+    reachChest(g);
+    const auto& s=g.player.attributes();
+    check(s.potions==1 && !s.frenzyRooms && !s.whetstones && s.sword==30 && s.arrow==18 &&
+          s.maxHp==100 && !g.currentRoom().claimed,"fresh inventory");
+    for (int i=0;i<16;++i) g.update(.05f,{},{},false,false,false);
+    g.player.takeHit(10);
+    for (int i=0;i<3;++i) g.player.upgrade(Upgrade::Whetstone);
+    g.player.upgrade(Upgrade::Frenzy);
+    pressAt(g,Balance::playerSpawn);
+    check(g.offers().size()==2 && g.offers()[1]==Upgrade::Heart,"injured heart");
+    drink(g);
+    check(s.hp==90 && s.potions==1,"chest panel blocks potion");
+    g.pauseOrResume();
+    drink(g);
+    pressAt(g,Balance::playerSpawn);
+    g.choose(1);
+    check(g.screen==Screen::Chest && g.offers()[1]==Upgrade::Heart && !g.currentRoom().claimed,
+          "stale option rejected without reroll");
+    g.choose(0);
+    check(g.currentRoom().claimed && s.potions==1,"other choice still valid");
+}
+
+void frenzy() {
+    Room g(24);
+    reachChest(g);
+    for (int i=0;i<2;++i) g.player.upgrade(Upgrade::Potion);
+    for (int i=0;i<3;++i) g.player.upgrade(Upgrade::Whetstone);
+    pressAt(g,Balance::playerSpawn);
+    check(g.offers().size()==1 && g.offers()[0]==Upgrade::Frenzy,"frenzy offered");
+    g.choose(0);
+    const auto& s=g.player.attributes();
+    pressAt(g,{560,822});
+    pressAt(g,{1102,420});
+    check(s.frenzyRooms==2 && s.sword==52 && s.arrow==40 && !g.player.upgrade(Upgrade::Frenzy),
+          "no duplicate and no cost on revisit");
+    g.combat.enemies.front()->takeDamage(999);
+    tick(g);
+    check(s.frenzyRooms==2,"partial combat");
+    g.combat.enemies.front()->takeDamage(999);
+    tick(g);
+    check(s.frenzyRooms==1,"first clear");
+    pressAt(g,{560,18});
+    pressAt(g,{560,822});
+    pressAt(g,{560,822});
+    pressAt(g,Balance::playerSpawn);
+    tick(g);
+    tick(g,true);
+    for (int i=0;i<20 && g.screen==Screen::Descending;++i) g.update(.05f,{},{},false,false,false);
+    check(g.floorNumber==2 && s.frenzyRooms==1 && s.potions==3,"carry to next floor");
+    pressAt(g,{560,18});
+    g.player.upgrade(Upgrade::Damage);
+    g.player.switchWeapon();
+    g.player.attack(g.combat);
+    check(g.combat.arrows.at(0).damage==45 && s.sword==57,"second combat with blessing");
+    for (auto& e : g.combat.enemies) e->takeDamage(999);
+    tick(g);
+    check(!s.frenzyRooms && s.sword==47 && s.arrow==35 && s.whetstones==3,"expire only temporary bonus");
+}
+
 void caps() {
     RunStats s;
     constexpr int limits[]={3,4,3,3,2,4};
@@ -162,6 +309,9 @@ void leveling() {
 
 int main() {
     try {
+        potions();
+        chests();
+        frenzy();
         caps();
         shrine();
         leveling();

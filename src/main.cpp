@@ -24,7 +24,7 @@ struct Visuals {
     void updateEvent(const Room& game,float dt) {
         const Screen screen=game.screen;
         // A level choice suspends the underlying scene without re-entering it.
-        if (screen==Screen::LevelUp) return;
+        if (screen==Screen::LevelUp || screen==Screen::Chest) return;
         if (screen==Screen::Title || floor!=game.floorNumber ||
             (screen==Screen::Battle && lastScreen!=Screen::Battle && lastScreen!=Screen::Paused)) {
             floor=game.floorNumber;
@@ -313,9 +313,9 @@ void drawRoom(const Room& game) {
     constexpr int themes[Room::floorCount] = {1,2,3,4,1,2,3,4,1,1};
     bool hall = game.currentRoom().kind==Dungeon::Kind::Boss;
     bricks(hall ? 5 : themes[game.floorNumber-1],visuals.eventTime);
-    if (game.confirming()) {
+    if (game.confirming() || game.screen==Screen::Descending) {
         BeginMode2D({Layout::center,{640,462},0,.7f});
-        gate();
+        gate(game.gateOpening());
         EndMode2D();
     }
     const auto& field = Layout::arena;
@@ -368,7 +368,8 @@ void handleInput(Room& game, const Viewport& view) {
     if (IsKeyDown(KEY_D)) movement.x += 1;
     const auto mouse = view.toWorld(GetMousePosition());
     game.update(GetFrameTime(), movement, mouse.value_or(Vector2{}), IsMouseButtonPressed(MOUSE_BUTTON_RIGHT),
-                IsKeyPressed(KEY_Q), IsMouseButtonDown(MOUSE_BUTTON_LEFT), mouse.has_value(), IsKeyDown(KEY_E));
+                IsKeyPressed(KEY_Q), IsMouseButtonDown(MOUSE_BUTTON_LEFT), mouse.has_value(), IsKeyDown(KEY_E),
+                IsKeyPressed(KEY_R));
 }
 } // namespace
 
@@ -420,7 +421,7 @@ int main() {
             UI::title(eyeOpenness(GetTime()),visuals.look());
         } else {
             drawRoom(game);
-            if (game.screen != Screen::Battle)
+            if (game.screen != Screen::Battle && game.screen != Screen::Descending)
                 UI::overlay(game,visuals.eventTime,visuals.open,visuals.look());
         }
         EndTextureMode();

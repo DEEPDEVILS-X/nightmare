@@ -244,9 +244,13 @@ void portal(int base, bool cleared, float open, int look, float time, float tear
     }
     if (!cleared) return;
 
+    // The two jaws part together. At full opening the original contour is unchanged.
+    auto jawWidth = [open](int j) {
+        return 6 + int(34*open*std::sin(PI*j/142));
+    };
     // Curved gum line, with each tip turning back into the dark opening.
     for (int j=0;j<142;++j) {
-        int w=6+int(34*std::sin(PI*j/142));
+        int w=jawWidth(j);
         int y=base+73+j;
         box(cx-w,y,2*w,1,0x09060e);
         for (int s : {-1,1}) {
@@ -259,9 +263,9 @@ void portal(int base, bool cleared, float open, int look, float time, float tear
     for (int s : {-1,1}) {
         for (int i=0;i<9;++i) {
             int j=12+15*i;
-            int x=cx+s*(6+int(34*std::sin(PI*j/142)));
+            int x=cx+s*jawWidth(j);
             int y=base+73+j;
-            int length=9+int(10*std::sin(PI*j/142))+i%3*2;
+            int length=std::min(jawWidth(j),9+int(10*std::sin(PI*j/142))+i%3*2);
             for (int d=0;d<length;++d) {
                 int h=1+11*(length-d)/length;
                 int bend=d*d*10/(length*length);
@@ -586,8 +590,8 @@ void doorway(bool unlocked, int look, float time, float tears) {
     EndMode2D();
 }
 
-void exitGate() {
-    portal(240,true,0,0,0);
+void exitGate(float opening) {
+    portal(240,true,opening,0,0);
 }
 
 void sigil(int centerX,int centerY,float open,int look,int scale) {

@@ -79,13 +79,15 @@ void route() {
     g.player.enterRoom(Balance::playerSpawn,false);
     use(false);
     use(true);
-    check(g.inspecting() && !build(g).cells[4].claimed,"inspect without claiming");
+    check(g.screen==Screen::Chest && !build(g).cells[4].claimed,"inspect without claiming");
+    g.choose(0);
+    check(build(g).cells[4].claimed,"chest marked empty");
     g.player.enterRoom({560,822},false);
     use(false);
     use(true);
     auto back=build(g);
     check(g.currentRoom().id==1 && back.cells[1].cleared && back.cells[4].visited &&
-          back.cells[4].icon==Kind::Chest && !back.cells[5].icon,"revisit");
+          back.cells[4].claimed && back.cells[4].icon==Kind::Chest && !back.cells[5].icon,"revisit");
     g.start();
     auto reset=build(g);
     check(reset.cells.size()==6 && !reset.cells[1].visited && !reset.cells[4].icon,"fresh map");
