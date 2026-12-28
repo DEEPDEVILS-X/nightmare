@@ -118,6 +118,41 @@ void eliteBuffs() {
           std::abs(roller.cooldown()-.36f)<.001f,"B06 + B08 duration, distance and cooldown");
 }
 
+void bossVolleys() {
+    for (int health : {bossHealth,finalBossHealth}) {
+        Player player;
+        Boss boss(player.position(),bossSpawn,health);
+        std::vector<Shot> shots;
+        for (int round=0;round<5;++round) {
+            check(boss.state==Boss::State::WarnDash,"dash before volley");
+            boss.update(dashWarning,player,shots);
+            for (int i=0;i<100 && boss.state==Boss::State::Dash;++i)
+                boss.update(.05f,player,shots);
+            check(boss.state==Boss::State::AfterDash,"dash completed");
+            boss.update(bossRecovery,player,shots);
+            check(boss.state==Boss::State::WarnBurst && boss.timer==burstWarning,"full warning");
+            std::array<Vector2,burstCount> warned{};
+            float offset=health==finalBossHealth && round%2==1 ? 22.5f : 0.f;
+            for (int i=0;i<burstCount;++i) {
+                warned[i]=boss.burstDirection(i);
+                auto expected=Vector2Rotate({1,0},(offset+45*i)*DEG2RAD);
+                check(Vector2Distance(warned[i],expected)<.0001f,"boss phase angle");
+            }
+            boss.update(burstWarning/2,player,shots);
+            if (round==0) boss.takeDamage(health/2);
+            if (round==1) boss.takeDamage(1);
+            check(shots.empty(),"no early shots");
+            boss.update(burstWarning/2,player,shots);
+            check(shots.size()==burstCount && boss.state==Boss::State::AfterBurst,"eight shots");
+            for (int i=0;i<burstCount;++i)
+                check(Vector2Distance(warned[i],shots.at(i).direction)<.0001f &&
+                      shots[i].damage==bossDamage && shots[i].speed==burstSpeed,"locked warning equals shot");
+            shots.clear();
+            boss.update(bossRecovery,player,shots);
+        }
+    }
+}
+
 void layoutTests() {
     constexpr auto field=Layout::arena;
     static_assert(room.width == 1120 && room.height == 840);
@@ -198,6 +233,7 @@ void movementTests() {
 int main() {
     eliteAttacks();
     eliteBuffs();
+    bossVolleys();
     layoutTests();
     floorTests();
     movementTests();

@@ -16,13 +16,10 @@ constexpr Color deep{9, 22, 40, 255};
 
 
 
-inline void bricks(int floor,float eventTime) {
-    Shrine::backdrop(floor,eventTime);
-    if (floor == 5) Watcher::hall();
-}
-
-inline void frame(int floor, bool unlocked, int look, float time, float eventTime) {
-    if (floor <= 4) Shrine::doorway(unlocked, look, time, floor==1 ? eventTime : -1.f);
+inline void bricks(Theme theme,bool hall,int floor,float poolTime) {
+    Shrine::backdrop(theme,poolTime);
+    if (hall) Watcher::hall();
+    if (floor>=6) Shrine::deepWalls(theme);
 }
 
 inline void gate(float opening) {

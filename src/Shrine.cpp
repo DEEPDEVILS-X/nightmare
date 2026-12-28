@@ -465,12 +465,12 @@ void ribs(int x,int side,bool facingOut) {
             box(x+i*4-2+j/2,cy+15+j*2,4-j,2,0xeac098);
 }
 
-void sideWalls(int floor,float eventTime) {
+void sideWalls(Theme theme,float eventTime) {
     for (int side : {-1,1}) {
         int x=Layout::wallX(side);
         BeginScissorMode(x-Layout::trim/2,top,Layout::trim,int(Layout::arena.height));
         box(x-30,225,60,255,black);
-        if (floor==2) {
+        if (theme==Theme::Pool) {
             if (side<0) {
                 pool(x,cy-144,false,eventTime);
                 pool(x,cy+144,true,eventTime);
@@ -479,10 +479,10 @@ void sideWalls(int floor,float eventTime) {
             } else {
                 for (int y : {cy-188,cy-96,cy+112}) niche(x,y);
             }
-        } else if (floor==3) {
+        } else if (theme==Theme::Nerves) {
             nerve(x,side);
-        } else if (floor==4 || floor==5) {
-            ribs(x,side,floor==4);
+        } else if (theme==Theme::Ribs || theme==Theme::Eye) {
+            ribs(x,side,theme==Theme::Ribs);
         }
         EndScissorMode();
     }
@@ -532,7 +532,7 @@ void load() {
     if (IsRenderTextureValid(ribHall)) {
         BeginTextureMode(ribHall);
         paint();
-        sideWalls(4,0);
+        sideWalls(Theme::Ribs,0);
         EndTextureMode();
     }
 }
@@ -542,11 +542,11 @@ void unload() {
     if (IsRenderTextureValid(scenery)) UnloadRenderTexture(scenery);
 }
 
-void rewardWalls(int floor,float time,bool leftFirst) {
+void rewardWalls(Theme theme,float time,bool leftFirst) {
     for (int side : {-1,1}) {
-        if (floor==3) {
+        if (theme==Theme::Nerves) {
             nervePassage(Layout::wallX(side)-side*4,side,time);
-        } else if (floor==4) {
+        } else if (theme==Theme::Ribs) {
             int first=(side<0)==leftFirst ? 0 : 2;
             for (int i=0;i<2;++i) {
                 int y=(i==0 ? top+10 : bottom-222)+68+(2*i+side)*3;
@@ -556,14 +556,14 @@ void rewardWalls(int floor,float time,bool leftFirst) {
     }
 }
 
-void backdrop(int floor,float eventTime) {
-    if (floor==4 && IsRenderTextureValid(ribHall)) {
+void backdrop(Theme theme,float eventTime) {
+    if (theme==Theme::Ribs && IsRenderTextureValid(ribHall)) {
         DrawTextureRec(ribHall.texture,{0,0,float(width),-float(height)},{0,0},WHITE);
     } else {
         if (IsRenderTextureValid(scenery))
             DrawTextureRec(scenery.texture,{0,0,float(width),-float(height)},{0,0},WHITE);
         else paint();
-        if (floor>1) sideWalls(floor,eventTime);
+        if (theme!=Theme::Gate) sideWalls(theme,eventTime);
     }
     // Connected doors are drawn over these stone slots.
     for (Rectangle slot : Layout::doorSlots) {
@@ -571,6 +571,39 @@ void backdrop(int floor,float eventTime) {
         int h=int(slot.height)/rows;
         for (int i=0;i<rows;++i)
             stoneBlock(int(slot.x),int(slot.y)+i*h,int(slot.width),h);
+    }
+}
+
+// The second descent reuses the masonry. Tint only the scenery, before combat
+// and the HUD, and keep the center of each wall clear for actual doors.
+void deepWalls(Theme theme) {
+    Color shade{};
+    int accent=0;
+    switch (theme) {
+    case Theme::Pool:   shade={5,64,83,48};  accent=0x52b5b1; break;
+    case Theme::Nerves: shade={76,23,85,45}; accent=0xd47796; break;
+    case Theme::Ribs:   shade={92,13,28,43}; accent=0xe8b17d; break;
+    case Theme::Gate:   shade={8,56,51,53};  accent=0x71c099; break;
+    case Theme::Eye:    shade={19,7,47,70};  accent=0xb492d7; break;
+    }
+    DrawRectangle(0,0,width,height,shade);
+    for (int side : {-1,1}) {
+        int x=cx+side*254;
+        for (int i=-2;i<=2;++i) {
+            int h=12-4*std::abs(i);
+            box(x+i*18-2,top-13-h,5,h,accent);
+            box(x+i*18-1,top-13-h,2,h,black);
+        }
+        if (theme==Theme::Eye || theme==Theme::Gate)
+            sigil(x,top-46,theme==Theme::Eye ? 1.f : .45f,-side*3,1);
+        else if (theme==Theme::Pool)
+            for (int i=-1;i<=1;++i) DrawEllipse(x+i*16,top-36-9*std::abs(i),3,6,rgb(accent));
+        else if (theme==Theme::Nerves)
+            for (int i=-1;i<=1;++i) {
+                box(x+i*14-2,top-49,4,20,accent);
+                DrawCircle(x+i*14,top-49,5,rgb(0x9f345f));
+            }
+        else carvedHood(x,top-44,side);
     }
 }
 
@@ -624,7 +657,7 @@ void sigil(int centerX,int centerY,float open,int look,int scale) {
 
 void title(float open,int look) {
     constexpr int cx=width/2;
-    backdrop(1);
+    backdrop(Theme::Gate);
     box(0,0,width,height,black,212);
     DrawCircleGradient(cx,230,460,rgb(0x992039,120),rgb(black,0));
     for (int side : {-1,1}) {

@@ -1,4 +1,5 @@
 #include "Room.h"
+#include "Visuals.h"
 #include "Minimap.h"
 #include "raymath.h"
 #include <iostream>
@@ -30,7 +31,38 @@ void go(Room& g, int target) {
     check(g.currentRoom().id==target && g.screen==Screen::Battle,"door destination");
 }
 
-struct Totals { int rooms=0, ordinary=0, elites=0, bosses=0, kills=0; };
+struct Totals {
+    int rooms=0, ordinary=0, elites=0, bosses=0, kills=0;
+    Art::Visuals scene;
+    Screen previous=Screen::Title;
+    int starts=0;
+
+    void observe(const Room& g) {
+        bool started=scene.update(g,previous,g.player.health(),g.player.position(),.025f);
+        previous=g.screen;
+        if (started) ++starts;
+        check(scene.hall==(g.currentRoom().kind==Kind::Boss),"hall only at boss");
+        check(scene.roomId==g.currentRoom().id && scene.floor==g.floorNumber,"scene location");
+        if (scene.eventRoom!=scene.roomId)
+            check(scene.poolTime()==0 && scene.tears()<0,"no event leaking into another room");
+        if (!started) return;
+        switch (scene.event) {
+        case Art::Event::Tears:
+            check(g.currentRoom().neighbors[0]>=0 && scene.tears()>=0,"visible north gate");
+            break;
+        case Art::Event::Hand:
+            check(g.currentRoom().kind==Kind::Battle && g.combat.slashLeft>0 && scene.poolTime()>0,"first eligible slash");
+            break;
+        case Art::Event::Walls:
+            check(g.currentRoom().kind==Kind::Shrine && g.screen==Screen::Reward,"ordinary shrine walls");
+            break;
+        case Art::Event::Reflection:
+            check(g.floorNumber==10 && g.screen==Screen::Victory && scene.hall,"only final victory");
+            break;
+        default: check(false,"invalid event");
+        }
+    }
+};
 
 void visit(Room& g, Totals& totals, bool full) {
     const auto& r=g.currentRoom();
@@ -39,6 +71,19 @@ void visit(Room& g, Totals& totals, bool full) {
     tick(g);
     check(g.screen==Screen::Battle && r.visited && !r.cleared,"premature settlement");
     check((g.liveBoss()!=nullptr)==(r.kind==Kind::Boss),"boss visibility");
+    totals.observe(g);
+    if (r.kind==Kind::Battle || r.kind==Kind::Entrance) {
+        g.combat.slashLeft=Balance::slashDuration;
+        totals.observe(g);
+        g.combat.slashLeft=0;
+    }
+    auto before=totals.scene;
+    g.pauseOrResume();
+    totals.observe(g);
+    check(totals.scene.eventTime==before.eventTime && totals.scene.time==before.time,"paused clocks");
+    g.pauseOrResume();
+    totals.observe(g);
+    check(totals.scene.eventTime>=before.eventTime,"resume without replay");
     int count=int(g.combat.enemies.size());
     if (r.kind==Kind::Battle) {
         ++totals.ordinary;
@@ -62,6 +107,16 @@ void visit(Room& g, Totals& totals, bool full) {
         if (r.kind==Kind::Chest || r.kind==Kind::Shrine) {
             g.player.enterRoom(Balance::playerSpawn,false);
             tick(g,true);
+            totals.observe(g);
+            int starts=totals.starts;
+            g.pauseOrResume();
+            totals.observe(g);
+            tick(g);
+            tick(g,true);
+            totals.observe(g);
+            check(totals.starts==starts,"no panel replay");
+            if (totals.scene.event==Art::Event::Walls)
+                check(totals.scene.eventTime==Art::Visuals::finished,"wall animation stays finished");
             if (r.kind==Kind::Shrine) {
                 check(g.screen==Screen::Reward && !r.claimed && !g.offers().empty(),"shrine preview");
                 g.choose(0);
@@ -88,12 +143,14 @@ void visit(Room& g, Totals& totals, bool full) {
         expected.gain(count*(r.kind==Kind::Elite ? 30 : r.kind==Kind::Boss ? 100 : 10));
         totals.kills+=count;
         tick(g);
+        totals.observe(g);
         check(g.experience.level==expected.level && g.experience.xp==expected.xp &&
               g.experience.pending==expected.pending,"experience by enemy type");
         while (g.screen==Screen::LevelUp) {
             check(g.experience.pending>0 && g.offers().size()==3,"level options");
             g.choose(0);
         }
+        totals.observe(g);
         check(!g.locked() && !g.liveBoss() && r.cleared && g.kills==totals.kills,"clear once");
         if (r.kind==Kind::Boss && n==10) {
             check(g.screen==Screen::Victory && !g.hasStairs(),"final victory");
@@ -103,6 +160,7 @@ void visit(Room& g, Totals& totals, bool full) {
         if (r.kind==Kind::Elite) {
             g.player.enterRoom(Balance::playerSpawn,false);
             tick(g,true);
+            totals.observe(g);
             check(g.choosing() && g.offers().size()==2,"elite offers");
             g.choose(0);
             check(r.claimed && g.screen==Screen::Battle,"elite claimed");
@@ -115,6 +173,7 @@ void visit(Room& g, Totals& totals, bool full) {
         go(g,next);
         visit(g,totals,true);
         go(g,r.id);
+        totals.observe(g);
         check(!g.locked() && g.combat.enemies.empty() && g.kills==totals.kills,"backtrack");
     }
     if (r.nextOnMainPath>=0) {
@@ -254,13 +313,36 @@ void run(bool full) {
     Totals totals;
     for (int n=1;n<=10;++n) {
         check(g.floorNumber==n && g.visitedCount()==1 && !g.liveBoss(),"floor entry");
+        totals.starts=0;
         visit(g,totals,full);
+        using Art::Theme;
+        using Art::Event;
+        constexpr Theme expected[]={Theme::Gate,Theme::Pool,Theme::Nerves,Theme::Ribs,Theme::Eye,
+                                    Theme::Pool,Theme::Nerves,Theme::Ribs,Theme::Gate,Theme::Eye};
+        constexpr Event events[]={Event::Tears,Event::Hand,Event::Walls,Event::Walls,Event::None,
+                                  Event::Hand,Event::Walls,Event::Walls,Event::Tears,Event::Reflection};
+        check(totals.scene.theme==expected[n-1],"floor theme");
+        check(totals.starts<=1,"no duplicate events");
+        if (full && (totals.starts!=int(n!=5) || totals.scene.event!=events[n-1]))
+            std::cerr << "floor=" << n << " starts=" << totals.starts << " event=" << int(totals.scene.event) << '\n';
+        if (full) check(totals.starts==int(n!=5) && totals.scene.event==events[n-1],"event count per floor");
         if (full) check(g.visitedCount()==g.roomCount(),"full exploration");
         if (n<10) descend(g,full);
     }
     check(g.screen==Screen::Victory && totals.bosses==2 && totals.ordinary==(full ? 37 : 28) &&
           totals.elites==(full ? 3 : 0) && totals.rooms==(full ? 80 : 48),"route totals");
+    g.experience.pending=1;
+    g.openLevelUp();
+    auto elapsed=totals.scene.eventTime;
+    totals.observe(g);
+    check(totals.scene.eventTime==elapsed,"reflection suspended during upgrade");
+    g.choose(0);
+    totals.observe(g);
+    check(totals.starts==1 && totals.scene.eventTime>elapsed,"reflection resumes without replay");
     g.start();
+    totals.observe(g);
+    check(!totals.scene.hall && totals.scene.open==1 && totals.scene.event!=Art::Event::Reflection &&
+          totals.scene.eventTime<.05f && totals.scene.hurt==0,"visual reset on restart");
     check(g.floorNumber==1 && g.kills==0 && g.player.health()==100 && g.experience.level==1 && !g.experience.xp && !g.player.usingBow() &&
           g.player.attributes().meleeId==WeaponId::Rapier && g.player.attributes().rangedId==WeaponId::BoneBow &&
           g.player.attributes().ranged().damage==18 && g.player.attributes().potions==1 && g.player.cooldown()==0 && g.visitedCount()==1 &&
@@ -276,11 +358,21 @@ int main() {
         for (int floor : {4,6,8}) for (int i=0;i<2;++i) eliteRoom(floor,i);
         Room g(7);
         g.testBoss(10);
+        Totals death;
+        death.observe(g);
         for (int i=0;i<16;++i) tick(g,false,{},.05f);
         g.player.takeHit(999);
         g.combat.enemies.at(0)->takeDamage(999);
         tick(g);
+        death.observe(g);
+        check(death.scene.event==Art::Event::None,"death never plays reflection");
         check(g.screen==Screen::Defeat && !g.currentRoom().cleared && !g.liveBoss(),"death before victory");
+        g.start();
+        death.observe(g);
+        check(death.scene.floor==1 && !death.scene.hall && death.scene.hurt==0,"retry resets scene");
+        g.returnToTitle();
+        death.scene.update(g,Screen::Battle,100,{},.025f);
+        check(!death.scene.hall && death.scene.floor==0 && death.scene.event==Art::Event::None,"title clears scene");
         g.start();
         check(g.floorNumber==1 && !g.locked() && g.player.health()==100 && g.kills==0,"retry after death");
 #endif

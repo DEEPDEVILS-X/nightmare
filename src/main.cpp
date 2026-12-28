@@ -1,4 +1,5 @@
 #include "Room.h"
+#include "Visuals.h"
 #include "Menu.h"
 #include "Language.h"
 #include "Viewport.h"
@@ -17,73 +18,6 @@ using namespace Balance;
 using namespace Art;
 constexpr Color background{16,11,19,255};
 
-// Presentation only. Read the result of the frame without changing room state.
-struct Visuals {
-    Screen lastScreen = Screen::Title;
-    int floor = 0;
-    bool triggered = false;
-    float eventTime = 0;
-    void updateEvent(const Room& game,float dt) {
-        const Screen screen=game.screen;
-        // A level choice suspends the underlying scene without re-entering it.
-        if (screen==Screen::LevelUp || screen==Screen::Chest) return;
-        if (screen==Screen::Title || floor!=game.floorNumber ||
-            (screen==Screen::Battle && lastScreen!=Screen::Battle && lastScreen!=Screen::Paused)) {
-            floor=game.floorNumber;
-            triggered=false;
-            eventTime=0;
-        }
-        bool entered=screen!=lastScreen;
-        lastScreen=screen;
-        if (screen==Screen::Paused) return;
-        bool battle=screen==Screen::Battle;
-        if (!triggered) {
-            triggered=(floor==1 && battle) ||
-                      (floor==2 && game.combat.slashLeft>0) ||
-                      (entered && (floor==3 || floor==4) && screen==Screen::Reward) ||
-                      (entered && floor==Room::floorCount && screen==Screen::Victory);
-        }
-        if (!triggered) return;
-        if (floor==1 && !battle) eventTime=0;
-        else if (screen!=Screen::Defeat) eventTime=std::min(6.f,eventTime+dt);
-    }
-    float hurt = 0;
-    float open = 1;
-    float time = 0;
-    float stride = 0;
-    struct Fragment { Vector2 pos{}; float life = 0; };
-    std::array<Fragment,3> trail{};
-    void updateTrail(const Player& player, Vector2 previous, float dt) {
-        if (!player.rolling()) {
-            trail = {};
-            return;
-        }
-        for (auto& f : trail) f.life = std::max(0.f, f.life-dt);
-        // Sample actual, wall-clamped movement, including the first roll frame.
-        if (Vector2Distance(previous,player.position()) < 0.01f) return;
-        if (trail[0].life > 0 && Vector2Distance(previous,trail[0].pos) < 20) return;
-        trail[2]=trail[1];
-        trail[1]=trail[0];
-        trail[0]={previous,0.16f};
-    }
-    int look() const { return int(4 * std::sin(time * 1.7f)); }
-    void update(const Room& game, int oldHp, Vector2 previous, float dt) {
-        updateEvent(game,dt);
-        if (game.screen == Screen::Paused || game.choosing()) return;
-        if (game.screen == Screen::Battle) updateTrail(game.player,previous,dt);
-        else trail = {};
-        float distance = Vector2Distance(previous, game.player.position());
-        if (game.screen == Screen::Battle && !game.player.rolling() &&
-            distance > 0 && distance <= game.player.attributes().speed*dt + 0.01f)
-            stride = std::fmod(stride + distance, 64.f);
-        else stride = 0;
-        if (game.screen!=Screen::Victory) time += dt;
-        hurt = std::max(0.f, hurt - dt);
-        if (game.screen == Screen::Battle && game.player.health() < oldHp) hurt = hitFlash;
-        bool closing = game.screen == Screen::Victory;
-        open = closing ? std::max(0.f, open - dt * 2.5f) : 1.f;
-    }
-};
 Visuals visuals;
 
 // 1 means fully open, 0 means closed.
@@ -135,7 +69,7 @@ void drawBoss(const Boss& boss) {
         }
     } else if (boss.state == State::WarnBurst) {
         for (int i = 0; i < burstCount; ++i) {
-            Vector2 dir = Boss::burstDirection(i);
+            Vector2 dir = boss.burstDirection(i);
             DrawLineEx(p,Vector2Add(p,Vector2Scale(dir,190)),3,ember);
             for (float d : {84.f, 152.f}) {
                 Vector2 mark = Vector2Add(p,Vector2Scale(dir,d));
@@ -327,10 +261,7 @@ void drawEnemyHealth(const Combat& combat) {
 
 void drawRoom(const Room& game) {
     const Player& player = game.player;
-    // Reuse exploration scenery outside the two actual Watcher rooms.
-    constexpr int themes[Room::floorCount] = {1,2,3,4,1,2,3,4,1,1};
-    bool hall = game.currentRoom().kind==Dungeon::Kind::Boss;
-    bricks(hall ? 5 : themes[game.floorNumber-1],visuals.eventTime);
+    bricks(visuals.theme,visuals.hall,game.floorNumber,visuals.poolTime());
     if (game.confirming() || game.screen==Screen::Descending) {
         BeginMode2D({Layout::center,{640,462},0,.7f});
         gate(game.gateOpening());
@@ -347,7 +278,7 @@ void drawRoom(const Room& game) {
     EndMode2D();
     drawEnemyHealth(game.combat);
     EndScissorMode();
-    UI::doors(game, visuals.look(), visuals.time, game.floorNumber==1 ? visuals.eventTime : -1.f);
+    UI::doors(game, visuals.look(), visuals.time, visuals.tears());
     UI::hud(game);
 }
 
@@ -457,10 +388,7 @@ int main() {
         Vector2 previous = game.player.position();
         const auto previousScreen = game.screen;
         handleInput(game, view, menu);
-        if (game.screen==Screen::Battle && (previousScreen==Screen::Title ||
-            previousScreen==Screen::Defeat || previousScreen==Screen::Victory))
-            visuals = Visuals{};
-        visuals.update(game,oldHp,previous,std::min(GetFrameTime(),maxFrameTime));
+        visuals.update(game,previousScreen,oldHp,previous,std::min(GetFrameTime(),maxFrameTime));
 
         BeginTextureMode(canvas);
         ClearBackground(background);
@@ -469,7 +397,7 @@ int main() {
         } else {
             drawRoom(game);
             if (game.screen != Screen::Battle && game.screen != Screen::Descending)
-                UI::overlay(game,visuals.eventTime,visuals.open,visuals.look(),menu);
+                UI::overlay(game,visuals,menu);
         }
         EndTextureMode();
 

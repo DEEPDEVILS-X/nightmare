@@ -72,7 +72,7 @@ public:
     explicit Boss(Vector2 playerPosition, Vector2 spawn = Balance::bossSpawn,
                   int health = Balance::bossHealth);
     void update(float dt, Player& player, std::vector<Shot>& shots) override;
-    static Vector2 burstDirection(int index);
+    Vector2 burstDirection(int index) const { return rays.at(index); }
 
     State state = State::WarnDash;
     Vector2 destination{};
@@ -80,4 +80,6 @@ public:
 private:
     void lockDash(Vector2 playerPosition);
     bool dashHit = false;
+    bool shifted = false;
+    std::array<Vector2,Balance::burstCount> rays{};
 };

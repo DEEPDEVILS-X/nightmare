@@ -1,4 +1,5 @@
 #include "Interface.h"
+#include "Visuals.h"
 #include "Language.h"
 #include "Menu.h"
 #include "Minimap.h"
@@ -187,7 +188,7 @@ void comparisonLine(const char* label,const WeaponStats& w,int y,Color color) {
     Language::draw(line,482,y,size,color);
 }
 
-void rewards(const Room& game,float eventTime) {
+void rewards(const Room& game,const Visuals& visuals) {
     bool level=game.screen==Screen::LevelUp;
     bool shrine=game.screen==Screen::Reward;
     bool elite=!level && game.currentRoom().kind==Dungeon::Kind::Elite;
@@ -224,8 +225,8 @@ void rewards(const Room& game,float eventTime) {
             Language::draw(TextFormat("%d/%d",preview.stacks[k],shrineLimits[k]),840,y+53,16,brass);
         }
     }
-    if (shrine && (game.floorNumber==3 || game.floorNumber==4)) {
-        Shrine::rewardWalls(game.floorNumber,eventTime,game.player.position().x>=playerSpawn.x);
+    if (shrine && visuals.event==Event::Walls && visuals.eventRoom==visuals.roomId) {
+        Shrine::rewardWalls(visuals.theme,visuals.eventTime,visuals.leftFirst);
     } else {
         for (int x : {152,1130}) {
             diamond(x,596,56,shade);
@@ -465,7 +466,9 @@ void hud(const Room& game) {
     }
 }
 
-void overlay(const Room& game,float time,float open,int look,const Menu& menu) {
+void overlay(const Room& game,const Visuals& visuals,const Menu& menu) {
+    const float open=visuals.open;
+    const int look=visuals.look();
     const auto bounds=Layout::overlay;
     plaque(int(bounds.x),int(bounds.y),int(bounds.width),int(bounds.height));
     if (game.screen==Screen::Paused) {
@@ -481,10 +484,10 @@ void overlay(const Room& game,float time,float open,int look,const Menu& menu) {
         center(tr("UP / DOWN    ENTER TO SELECT"),532,16,brass);
         stats(game.player.attributes());
     } else if (game.choosing()) {
-        rewards(game,time);
+        rewards(game,visuals);
     } else {
         bool lost=game.screen==Screen::Defeat;
-        if (!lost) Shrine::reflection(1126,612,time);
+        if (!lost && visuals.event==Event::Reflection) Shrine::reflection(1126,612,visuals.eventTime);
         Shrine::sigil(640,216,open,look,2);
         center(lost ? tr("DEFEAT") : tr("VICTORY"),289,58,lost ? Color{255,99,95,255} : gold);
         rule(378,246);

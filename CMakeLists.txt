@@ -7,7 +7,7 @@ add_subdirectory(third_party/raylib)
 
 set(game_rules src/Rewards.cpp src/Player.cpp src/Enemy.cpp src/Weapon.cpp src/Dungeon.cpp src/Exploration.cpp)
 add_executable(nightmare src/main.cpp src/Shrine.cpp src/Shrine.h ${game_rules} src/Player.h src/Balance.h
-    src/Viewport.h src/WindowFit.h src/WindowFit.cpp
+    src/Viewport.h src/Visuals.h src/WindowFit.h src/WindowFit.cpp
     src/Watcher.cpp src/Watcher.h
     src/Menu.cpp src/Menu.h src/Language.cpp src/Language.h
     src/Interface.cpp src/Interface.h src/Layout.h src/Minimap.h src/Minimap.cpp src/MinimapArt.cpp

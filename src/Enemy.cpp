@@ -159,10 +159,6 @@ void Boss::lockDash(Vector2 playerPosition) {
     dashHit = false;
 }
 
-Vector2 Boss::burstDirection(int index) {
-    return Vector2Rotate({1, 0}, index * 2 * PI / burstCount);
-}
-
 void Boss::update(float dt, Player& player, std::vector<Shot>& shots) {
     if (state == State::Dash) {
         Vector2 previous = center;
@@ -189,6 +185,11 @@ void Boss::update(float dt, Player& player, std::vector<Shot>& shots) {
         state = State::Dash;
         break;
     case State::AfterDash:
+        // Lock this volley before its warning. Damage during the warning
+        // can affect only the following volley.
+        if (maxHp==finalBossHealth && hp*2<=maxHp) shifted=!shifted;
+        for (int i=0;i<burstCount;++i)
+            rays[i]=Vector2Rotate({1,0},(i+(shifted ? .5f : 0.f))*2*PI/burstCount);
         state = State::WarnBurst;
         timer = burstWarning;
         break;
