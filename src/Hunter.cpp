@@ -86,6 +86,29 @@ struct WeaponPose {
     void line(float x,float y,float u,float v,float w,Color color) const {
         DrawLineEx(at(x,y),at(u,v),w,color);
     }
+    void draw(WeaponId id) const {
+        if (id==WeaponId::Scythe) {
+            line(8,0,48,0,7,ink);
+            line(9,0,47,0,3,brass);
+            line(39,-6,48,3,9,ink);
+            line(48,3,45,17,8,ink);
+            line(45,17,33,26,5,ink);
+            line(39,-6,48,3,5,edge);
+            line(48,3,45,17,5,mint);
+            line(45,17,33,26,2,mint);
+        } else if (id==WeaponId::Crossbow) {
+            line(7,0,40,0,10,ink);
+            line(7,0,40,0,6,leather);
+            for (float side : {-1.f,1.f}) {
+                line(36,0,29,18*side,6,ink);
+                line(36,0,29,18*side,3,brass);
+                line(29,18*side,13,0,1,edge);
+            }
+            line(13,0,44,0,2,mint);
+            DrawTriangle(at(48,0),at(41,-4),at(41,4),mint);
+        } else if (Balance::baseWeapon(id).ranged()) bow();
+        else sword();
+    }
     void sword() const {
         line(14,0,46,0,6,ink);
         DrawTriangle(at(51,0),at(45,-3),at(45,3),ink);
@@ -112,7 +135,7 @@ struct WeaponPose {
     }
 };
 
-void dodge(Vector2 p, Vector2 roll, int side, bool bow, bool hit) {
+void dodge(Vector2 p, Vector2 roll, int side, WeaponId id, bool hit) {
     // Crouched silhouette: tucked knee, trailing boot and a planted palm.
     auto point=[&](int x,int y) { return Vector2{p.x+side*x,p.y+y}; };
     auto limb=[&](int x,int y,int u,int v,float w,Color c) {
@@ -131,8 +154,8 @@ void dodge(Vector2 p, Vector2 roll, int side, bool bow, bool hit) {
     // Keep the held weapon low behind the back, separate from attack effects.
     Vector2 back=Vector2Normalize({-float(side),-0.16f-0.55f*roll.y});
     WeaponPose held{point(3,5),back};
-    if (bow) held.bow();
-    else held.sword();
+    held.draw(id);
+    bool bow=Balance::baseWeapon(id).ranged();
     Vector2 grip=held.at(bow?24.f:18.f,0);
     DrawLineEx(point(-4,2),grip,7,ink);
     DrawLineEx(point(-4,2),grip,4,hit?WHITE:pigment('c'));
@@ -154,11 +177,12 @@ void carvedHood(int x, int y, int side) {
     }
 }
 
-void hunter(Vector2 p, Vector2 aim, Vector2 blade, Vector2 roll, bool bow, bool hit,
+void hunter(Vector2 p, Vector2 aim, Vector2 blade, Vector2 roll, WeaponId id, bool hit,
             float time, float stride) {
+    bool bow=Balance::baseWeapon(id).ranged();
     int side=aim.x<0 ? -1 : 1;
     if (roll.x!=0 || roll.y!=0) {
-        dodge(p,roll,roll.x==0 ? side : roll.x<0 ? -1 : 1,bow,hit);
+        dodge(p,roll,roll.x==0 ? side : roll.x<0 ? -1 : 1,id,hit);
         return;
     }
     float step=std::sin(stride*2*PI/64);
@@ -181,8 +205,7 @@ void hunter(Vector2 p, Vector2 aim, Vector2 blade, Vector2 roll, bool bow, bool 
     Vector2 shoulder{p.x+side*4,p.y+1};
     DrawLineEx(shoulder,hand,9,ink);
     DrawLineEx(shoulder,hand,5,hit?WHITE:pigment('b'));
-    if (bow) weapon.bow();
-    else weapon.sword();
+    weapon.draw(id);
     DrawCircleV(hand,4,ink);
     DrawCircleV(hand,3,hit?WHITE:leather);
     layer(hood,p,-14,-20-bob,side,hit);

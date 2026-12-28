@@ -9,12 +9,16 @@ set(game_rules src/Rewards.cpp src/Player.cpp src/Enemy.cpp src/Weapon.cpp src/D
 add_executable(nightmare src/main.cpp src/Shrine.cpp src/Shrine.h ${game_rules} src/Player.h src/Balance.h
     src/Viewport.h src/WindowFit.h src/WindowFit.cpp
     src/Watcher.cpp src/Watcher.h
+    src/Menu.cpp src/Menu.h src/Language.cpp src/Language.h
     src/Interface.cpp src/Interface.h src/Layout.h src/Minimap.h src/Minimap.cpp src/MinimapArt.cpp
     src/Hunter.cpp src/Hunter.h
     src/EnemyArt.cpp src/EnemyArt.h
-    src/Weapon.h src/Enemy.h src/Room.h src/Upgrade.h src/PixelArt.h)
+    src/Weapon.h src/WeaponData.h src/Enemy.h src/Room.h src/Upgrade.h src/PixelArt.h)
 set_target_properties(nightmare PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
 target_link_libraries(nightmare PRIVATE raylib)
+if(MSVC)
+    target_compile_options(nightmare PRIVATE /utf-8)
+endif()
 
 enable_testing()
 add_executable(viewport_tests tests/ViewportTests.cpp ${game_rules})
@@ -61,3 +65,19 @@ target_compile_definitions(reward_tests PRIVATE FIXED_LAYOUT)
 target_compile_features(reward_tests PRIVATE cxx_std_17)
 target_link_libraries(reward_tests PRIVATE raylib)
 add_test(NAME rewards COMMAND reward_tests)
+
+add_executable(weapon_tests tests/WeaponTests.cpp ${game_rules})
+target_include_directories(weapon_tests PRIVATE src)
+target_compile_definitions(weapon_tests PRIVATE FIXED_LAYOUT)
+target_compile_features(weapon_tests PRIVATE cxx_std_17)
+target_link_libraries(weapon_tests PRIVATE raylib)
+add_test(NAME weapons COMMAND weapon_tests)
+
+add_executable(menu_tests tests/MenuTests.cpp src/Menu.cpp src/Language.cpp ${game_rules})
+target_include_directories(menu_tests PRIVATE src)
+target_compile_features(menu_tests PRIVATE cxx_std_17)
+target_link_libraries(menu_tests PRIVATE raylib)
+if(MSVC)
+    target_compile_options(menu_tests PRIVATE /utf-8)
+endif()
+add_test(NAME menus COMMAND menu_tests)

@@ -123,7 +123,7 @@ void transition() {
     tick(g);
     tick(g,true);
     check(g.currentRoom().id==1 && !g.player.rolling() && g.player.cooldown()==cooldown, "stop roll only");
-    check(g.player.usingBow() && g.player.health()==90 && g.player.attributes().arrow==23, "keep stats");
+    check(g.player.usingBow() && g.player.health()==90 && g.player.attributes().ranged().damage==23, "keep stats");
     g.player.attack(g.combat);
     check(g.combat.arrows.empty() && g.combat.shots.empty() && g.combat.slashLeft==0 &&
           g.combat.slashContacts.empty(), "weapon cooldown and transient cleanup");

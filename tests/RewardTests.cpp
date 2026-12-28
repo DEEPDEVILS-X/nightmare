@@ -107,9 +107,11 @@ void chests() {
           Minimap::build(g).cells.at(4).claimed && !g.currentFloor().rooms[5].claimed,"one claim only");
 
     reachChest(g);
+    g.player.upgrade(Upgrade::Scythe);
+    g.player.upgrade(Upgrade::Crossbow);
     for (int i=0;i<3;++i) g.player.upgrade(Upgrade::Whetstone);
-    check(!g.player.upgrade(Upgrade::Whetstone) && g.player.attributes().sword==42 &&
-          g.player.attributes().arrow==30,"three stones");
+    check(!g.player.upgrade(Upgrade::Whetstone) && g.player.attributes().melee().damage==56 &&
+          g.player.attributes().ranged().damage==26,"three stones");
     g.player.upgrade(Upgrade::Frenzy);
     pressAt(g,Balance::playerSpawn);
     check(g.offers().size()==1 && g.offers()[0]==Upgrade::Potion,"one valid option");
@@ -125,10 +127,12 @@ void chests() {
     check(g.player.health()==105 && g.player.attributes().maxHp==105,"single crystal");
     reachChest(g);
     const auto& s=g.player.attributes();
-    check(s.potions==1 && !s.frenzyRooms && !s.whetstones && s.sword==30 && s.arrow==18 &&
+    check(s.potions==1 && !s.frenzyRooms && !s.whetstones && s.melee().damage==30 && s.ranged().damage==18 &&
           s.maxHp==100 && !g.currentRoom().claimed,"fresh inventory");
     for (int i=0;i<16;++i) g.update(.05f,{},{},false,false,false);
     g.player.takeHit(10);
+    g.player.upgrade(Upgrade::Scythe);
+    g.player.upgrade(Upgrade::Crossbow);
     for (int i=0;i<3;++i) g.player.upgrade(Upgrade::Whetstone);
     g.player.upgrade(Upgrade::Frenzy);
     pressAt(g,Balance::playerSpawn);
@@ -151,12 +155,12 @@ void frenzy() {
     for (int i=0;i<2;++i) g.player.upgrade(Upgrade::Potion);
     for (int i=0;i<3;++i) g.player.upgrade(Upgrade::Whetstone);
     pressAt(g,Balance::playerSpawn);
-    check(g.offers().size()==1 && g.offers()[0]==Upgrade::Frenzy,"frenzy offered");
+    check(g.offers().size()==2 && g.offers()[0]==Upgrade::Frenzy,"frenzy offered");
     g.choose(0);
     const auto& s=g.player.attributes();
     pressAt(g,{560,822});
     pressAt(g,{1102,420});
-    check(s.frenzyRooms==2 && s.sword==52 && s.arrow==40 && !g.player.upgrade(Upgrade::Frenzy),
+    check(s.frenzyRooms==2 && s.melee().damage==52 && s.ranged().damage==40 && !g.player.upgrade(Upgrade::Frenzy),
           "no duplicate and no cost on revisit");
     g.combat.enemies.front()->takeDamage(999);
     tick(g);
@@ -176,10 +180,10 @@ void frenzy() {
     g.player.upgrade(Upgrade::Damage);
     g.player.switchWeapon();
     g.player.attack(g.combat);
-    check(g.combat.arrows.at(0).damage==45 && s.sword==57,"second combat with blessing");
+    check(g.combat.arrows.at(0).damage==45 && s.melee().damage==57,"second combat with blessing");
     for (auto& e : g.combat.enemies) e->takeDamage(999);
     tick(g);
-    check(!s.frenzyRooms && s.sword==47 && s.arrow==35 && s.whetstones==3,"expire only temporary bonus");
+    check(!s.frenzyRooms && s.melee().damage==47 && s.ranged().damage==35 && s.whetstones==3,"expire only temporary bonus");
 }
 
 void caps() {
@@ -189,8 +193,8 @@ void caps() {
         for (int j=0;j<limits[i];++j) check(s.apply(Upgrade(i)),"valid stack");
         check(!s.apply(Upgrade(i)) && s.stacks[i]==limits[i],"reject excess");
     }
-    check(s.sword==45 && s.arrow==33 && s.hp==180 && s.maxHp==180,"damage and health caps");
-    check(s.speed==280 && s.reach==135 && s.arrows==3 && std::abs(s.rollDelay-.6f)<.00001f,"other caps");
+    check(s.melee().damage==45 && s.ranged().damage==33 && s.hp==180 && s.maxHp==180,"damage and health caps");
+    check(s.speed==280 && s.melee().reach==135 && s.ranged().arrows==3 && std::abs(s.rollDelay-.6f)<.00001f,"other caps");
     Bow bow;
     Combat c;
     bow.attack({0,0},{1,0},c,s);
@@ -200,7 +204,7 @@ void caps() {
         check(s.apply(Upgrade::SwordPower) && s.apply(Upgrade::ArrowPower) &&
               s.apply(Upgrade::Vitality),"independent level bonus");
     }
-    check(s.sword==345 && s.arrow==233 && s.hp==1180 && s.maxHp==1180,"repeatable growth");
+    check(s.melee().damage==345 && s.ranged().damage==233 && s.hp==1180 && s.maxHp==1180,"repeatable growth");
 }
 
 void shrine() {
@@ -228,8 +232,8 @@ void shrine() {
     g.choose(0);
     const auto& s=g.player.attributes();
     check(s.stacks==preview.stacks && s.hp==preview.hp && s.maxHp==preview.maxHp &&
-          s.sword==preview.sword && s.arrow==preview.arrow && s.speed==preview.speed &&
-          s.reach==preview.reach && s.arrows==preview.arrows && s.rollDelay==preview.rollDelay,"preview matches");
+          s.melee().damage==preview.melee().damage && s.ranged().damage==preview.ranged().damage && s.speed==preview.speed &&
+          s.melee().reach==preview.melee().reach && s.ranged().arrows==preview.ranged().arrows && s.rollDelay==preview.rollDelay,"preview matches");
     check(g.screen==Screen::Battle && g.currentRoom().claimed &&
           Minimap::build(g).cells.at(5).claimed,"claimed state");
     pressAt(g,{560,822});
@@ -276,7 +280,7 @@ void leveling() {
     g.openLevelUp();
     g.choose(3);
     g.choose(0);
-    check(g.player.attributes().sword==33 && g.experience.pending==0 && g.locked(),"reopen level");
+    check(g.player.attributes().melee().damage==33 && g.experience.pending==0 && g.locked(),"reopen level");
     g.combat.enemies.front()->takeDamage(999);
     tick(g);
     check(g.experience.xp==10 && g.screen==Screen::Battle,"clear without extra XP");
@@ -285,7 +289,7 @@ void leveling() {
     g.openLevelUp();
     check(g.experience.level==3 && g.experience.xp==10 && g.experience.pending==2,"level overflow");
     g.choose(1);
-    check(g.screen==Screen::LevelUp && g.player.attributes().arrow==20,"queued choice");
+    check(g.screen==Screen::LevelUp && g.player.attributes().ranged().damage==20,"queued choice");
     g.choose(2);
     check(g.screen==Screen::Battle && g.player.health()==110 && !g.experience.pending,"last choice");
     for (int i=0;i<1000;++i) g.experience.gain(g.experience.required());

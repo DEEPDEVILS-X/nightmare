@@ -1,17 +1,20 @@
 #include "Interface.h"
+#include "Language.h"
+#include "Menu.h"
 #include "Minimap.h"
 #include "Room.h"
 #include "Layout.h"
 #include "PixelArt.h"
 
 namespace Art::UI {
+using Language::tr;
 namespace {
 using namespace Balance;
 constexpr Color night{15,10,18,255}, panel{32,19,29,255}, brass{191,139,83,255};
 constexpr Color gold{241,201,137,255}, shade{97,60,49,255}, red{202,31,54,255};
 
 void center(const char* text,int y,int size,Color color=bone) {
-    DrawText(text,(width-MeasureText(text,size))/2,y,size,color);
+    Language::draw(text,(width-Language::measure(text,size))/2,y,size,color);
 }
 
 void diamond(int x,int y,int r,Color c) {
@@ -66,10 +69,19 @@ void heart(int x,int y) {
         }
 }
 
-void weapon(int x,int y,bool bow,bool active) {
+void weapon(int x,int y,WeaponId id,bool active) {
+    const auto& spec=baseWeapon(id);
     plaque(x,y,50,50,active ? panel : night);
     auto point=[=](int dx,int dy){return Vector2{float(x+dx),float(y+dy)};};
-    if (bow) {
+    if (id==WeaponId::Scythe) {
+        DrawLineEx(point(9,41),point(34,12),4,brass);
+        DrawRing(point(25,28),15,20,205,353,18,mint);
+    } else if (id==WeaponId::Crossbow) {
+        DrawLineEx(point(10,40),point(37,13),7,brass);
+        DrawLineEx(point(14,7),point(43,36),5,mint);
+        DrawLineEx(point(14,7),point(12,38),2,bone);
+        DrawLineEx(point(12,38),point(43,36),2,bone);
+    } else if (spec.ranged()) {
         DrawRing(point(12,37),28,32,270,360,12,brass);
         DrawLineEx(point(12,7),point(42,37),2,bone);
         DrawLineEx(point(9,41),point(39,11),3,mint);
@@ -80,7 +92,9 @@ void weapon(int x,int y,bool bow,bool active) {
         DrawLineEx(point(10,24),point(26,40),4,brass);
         diamond(x+10,y+40,4,gold);
     }
-    DrawText(bow ? "BOW" : "SWORD",x+60,y+16,18,active ? mint : brass);
+    int size=18;
+    while (size>10 && Language::measure(tr(spec.name),size)>78) --size;
+    Language::draw(tr(spec.name),x+60,y+25-size/2,size,active ? mint : brass);
     if (active) diamond(x+50,y+25,5,mint);
 }
 
@@ -96,63 +110,78 @@ void roll(int x,int y,float cooldown,float delay) {
     DrawLineEx(point(27,29),point(24,37),3,bone);
     DrawLineEx(point(20,27),point(13,34),3,bone);
     DrawRectangle(x+14,y+20,9,2,bone);
-    DrawText("ROLL",x+60,y+6,14,brass);
-    DrawText(cooldown>0 ? TextFormat("%.2f s",cooldown) : "READY",
-             x+60,y+23,16,cooldown>0 ? bone : mint);
+    Language::draw(tr("ROLL"),x+60,y+6,14,brass);
+    Language::draw(cooldown>0 ? TextFormat(tr("%.2f s"),cooldown) : tr("READY"),
+             x+60,y+26,16,cooldown>0 ? bone : mint);
 }
 const char* upgradeLabel(Upgrade choice) {
     switch (choice) {
-    case Upgrade::Potion: return TextFormat("POTION  +1    [R] HEAL %d",potionHeal);
-    case Upgrade::Whetstone: return TextFormat("WHETSTONE  +%d DMG",whetstoneDamage);
-    case Upgrade::Frenzy: return TextFormat("FRENZY  +%d DMG / %d FIGHTS",frenzyDamage,frenzyDuration);
-    case Upgrade::Heart: return TextFormat("WARM HEART  +%d HP",heartHeal);
-    case Upgrade::Crystal: return TextFormat("CRYSTAL  +%d HP AND MAX HP",crystalHealth);
-    case Upgrade::SwordPower: return TextFormat("SWORD DAMAGE  +%d",levelSword);
-    case Upgrade::ArrowPower: return TextFormat("DAMAGE PER ARROW  +%d",levelArrow);
-    case Upgrade::Vitality: return TextFormat("HP AND MAX HP  +%d",levelHealth);
-    case Upgrade::Damage: return TextFormat("BOTH WEAPONS  +%d DMG", damageBonus);
-    case Upgrade::Health: return TextFormat("HP AND MAX HP  +%d", healthBonus);
-    case Upgrade::Speed: return TextFormat("MOVE SPEED  +%.0f", speedBonus);
-    case Upgrade::Reach: return TextFormat("SWORD RANGE  +%.0f", rangeBonus);
-    case Upgrade::Spread: return "BOW  +1 ARROW";
-    case Upgrade::Roll: return TextFormat("ROLL COOLDOWN  -%.2f s", cooldownReduction);
+    case Upgrade::Scythe: return tr("W03  SCYTHE");
+    case Upgrade::Crossbow: return tr("W04  CROSSBOW");
+    case Upgrade::Potion: return TextFormat(tr("POTION  +1    [R] HEAL %d"),potionHeal);
+    case Upgrade::Whetstone: return TextFormat(tr("WHETSTONE  +%d DMG"),whetstoneDamage);
+    case Upgrade::Frenzy: return TextFormat(tr("FRENZY  +%d DMG / %d FIGHTS"),frenzyDamage,frenzyDuration);
+    case Upgrade::Heart: return TextFormat(tr("WARM HEART  +%d HP"),heartHeal);
+    case Upgrade::Crystal: return TextFormat(tr("CRYSTAL  +%d HP AND MAX HP"),crystalHealth);
+    case Upgrade::SwordPower: return TextFormat(tr("MELEE DAMAGE  +%d"),levelSword);
+    case Upgrade::ArrowPower: return TextFormat(tr("DAMAGE PER ARROW  +%d"),levelArrow);
+    case Upgrade::Vitality: return TextFormat(tr("HP AND MAX HP  +%d"),levelHealth);
+    case Upgrade::Damage: return TextFormat(tr("BOTH WEAPONS  +%d DMG"), damageBonus);
+    case Upgrade::Health: return TextFormat(tr("HP AND MAX HP  +%d"), healthBonus);
+    case Upgrade::Speed: return TextFormat(tr("MOVE SPEED  +%.0f"), speedBonus);
+    case Upgrade::Reach: return TextFormat(tr("MELEE RANGE  +%.0f"), rangeBonus);
+    case Upgrade::Spread: return tr("RANGED  +1 ARROW");
+    case Upgrade::Roll: return TextFormat(tr("ROLL COOLDOWN  -%.2f s"), cooldownReduction);
     }
     return "";
 }
 
 const char* resultText(Upgrade choice, const RunStats& stats) {
     switch (choice) {
-    case Upgrade::Potion: return TextFormat("Potions %d / %d",stats.potions,potionLimit);
+    case Upgrade::Scythe:
+    case Upgrade::Crossbow: return ""; // Shown in the comparison panel.
+    case Upgrade::Potion: return TextFormat(tr("Potions %d / %d"),stats.potions,potionLimit);
     case Upgrade::Heart:
-    case Upgrade::Crystal: return TextFormat("HP %d / %d",stats.hp,stats.maxHp);
+    case Upgrade::Crystal: return TextFormat(tr("HP %d / %d"),stats.hp,stats.maxHp);
     case Upgrade::Whetstone:
     case Upgrade::Frenzy:
     case Upgrade::SwordPower:
     case Upgrade::ArrowPower:
-    case Upgrade::Damage: return TextFormat("Sword %d    Arrow %d", stats.sword, stats.arrow);
+    case Upgrade::Damage: return TextFormat(tr("Melee %d    Arrow %d"), stats.melee().damage, stats.ranged().damage);
     case Upgrade::Vitality:
-    case Upgrade::Health: return TextFormat("HP %d / %d", stats.hp, stats.maxHp);
-    case Upgrade::Speed: return TextFormat("%.0f px/s", stats.speed);
-    case Upgrade::Reach: return TextFormat("%.0f px", stats.reach);
-    case Upgrade::Spread: return TextFormat("%d arrows per shot", stats.arrows);
-    case Upgrade::Roll: return TextFormat("%.2f s per roll", stats.rollDelay);
+    case Upgrade::Health: return TextFormat(tr("HP %d / %d"), stats.hp, stats.maxHp);
+    case Upgrade::Speed: return TextFormat(tr("%.0f px/s"), stats.speed);
+    case Upgrade::Reach: return TextFormat(tr("%.0f px"), stats.melee().reach);
+    case Upgrade::Spread: return TextFormat(tr("%d arrows per shot"), stats.ranged().arrows);
+    case Upgrade::Roll: return TextFormat(tr("%.2f s per roll"), stats.rollDelay);
     }
     return "";
 }
 
 void stats(const RunStats& s) {
     plaque(376,552,528,72);
-    center(TextFormat("SWORD %d   RANGE %.0f   BOW %d x %d",s.sword,s.reach,s.arrow,s.arrows),565,18);
-    center(TextFormat("SPEED %.0f      ROLL %.2f s",s.speed,s.rollDelay),592,18);
+    auto m=s.melee(), r=s.ranged();
+    center(TextFormat(tr("%s %d   RANGE %.0f   %s %d x %d"),tr(m.name),m.damage,m.reach,tr(r.name),r.damage,r.arrows),565,16);
+    center(TextFormat(tr("SPEED %.0f      ROLL %.2f s"),s.speed,s.rollDelay),592,18);
+}
+
+void comparisonLine(const char* label,const WeaponStats& w,int y,Color color) {
+    const char* details = w.ranged()
+        ? TextFormat(tr("%d x%d   %.2fs   SPD %.0f"),w.damage,w.arrows,w.interval,w.speed)
+        : TextFormat(tr("%d DMG   %.2fs   R %.0f   %.0f deg"),w.damage,w.interval,w.reach,w.angle);
+    const char* line=TextFormat("%s  %s   %s",label,tr(w.name),details);
+    int size=16;
+    while (size>10 && Language::measure(line,size)>398) --size;
+    Language::draw(line,482,y,size,color);
 }
 
 void rewards(const Room& game,float eventTime) {
     bool level=game.screen==Screen::LevelUp;
     bool shrine=game.screen==Screen::Reward;
-    center(level ? TextFormat("LEVEL UP    %d LEFT",game.experience.pending) :
-           shrine ? "SHRINE BLESSING" : "CHEST    PICK ONE",135,28);
+    center(level ? TextFormat(tr("LEVEL UP    %d LEFT"),game.experience.pending) :
+           shrine ? tr("SHRINE BLESSING") : tr("CHEST    PICK ONE"),135,28);
     const auto& choices=game.offers();
-    if (choices.empty()) center("ALL BLESSINGS AT MAX",320,22,gold);
+    if (choices.empty()) center(tr("ALL BLESSINGS AT MAX"),320,22,gold);
     for (int i=0;i<int(choices.size());++i) {
         Upgrade choice=choices[i];
         RunStats preview=game.player.attributes();
@@ -160,12 +189,20 @@ void rewards(const Room& game,float eventTime) {
         int y=196+i*112;
         plaque(376,y,528,94,panel);
         plaque(397,y+20,62,52);
-        DrawText(TextFormat("[%d]",i+1),410,y+33,24,active ? mint : shade);
-        DrawText(upgradeLabel(choice),484,y+17,20,active ? bone : shade);
-        DrawText(active ? resultText(choice,preview) : "MAX",484,y+53,18,active ? gold : shade);
+        Language::draw(TextFormat("[%d]",i+1),410,y+33,24,active ? mint : shade);
+        if (choice==Upgrade::Scythe || choice==Upgrade::Crossbow) {
+            const auto& current=game.player.attributes();
+            bool melee=choice==Upgrade::Scythe;
+            Language::draw(active ? upgradeLabel(choice) : tr("UNAVAILABLE"),484,y+8,18,active ? mint : shade);
+            comparisonLine(tr("NOW"),melee ? current.melee() : current.ranged(),y+36,bone);
+            if (active) comparisonLine(tr("NEW"),melee ? preview.melee() : preview.ranged(),y+63,gold);
+            continue;
+        }
+        Language::draw(upgradeLabel(choice),484,y+17,20,active ? bone : shade);
+        Language::draw(active ? resultText(choice,preview) : tr("MAX"),484,y+53,18,active ? gold : shade);
         if (shrine) {
             int k=int(choice);
-            DrawText(TextFormat("%d/%d",preview.stacks[k],shrineLimits[k]),840,y+53,16,brass);
+            Language::draw(TextFormat("%d/%d",preview.stacks[k],shrineLimits[k]),840,y+53,16,brass);
         }
     }
     if (shrine && (game.floorNumber==3 || game.floorNumber==4)) {
@@ -183,16 +220,37 @@ void prompt(const char* text,int y,int w) {
     plaque((width-w)/2,y,w,54);
     center(text,y+14,24,mint);
 }
+void buttons(const Menu& menu,Screen screen,const char* first,const char* second) {
+    for (int i=0;i<2;++i) {
+        auto box=menu.button(i,screen);
+        bool active=menu.selected==i;
+        plaque(int(box.x),int(box.y),int(box.width),int(box.height),active ? panel : night);
+        if (active) {
+            diamond(int(box.x)+22,int(box.y)+27,6,gold);
+            diamond(int(box.x+box.width)-22,int(box.y)+27,6,gold);
+        }
+        center(i==0 ? first : second,int(box.y)+15,23,active ? mint : brass);
+    }
+}
 } // namespace
 
-void title(float open,int look) {
+void title(float open,int look,const Menu& menu) {
     Shrine::title(open,look);
-    center("NIGHTMARE",424,80,shade);
-    center("NIGHTMARE",418,80);
-    rule(515,256);
-    prompt("PRESS ENTER",550,284);
+    if (!menu.settings) {
+        center("NIGHTMARE",424,80,shade);
+        center("NIGHTMARE",418,80);
+        rule(515,256);
+    }
+    if (menu.settings) {
+        plaque(418,452,444,226);
+        center(tr("SETTINGS"),473,32,gold);
+        rule(516,155);
+        buttons(menu,Screen::Title,tr("LANGUAGE   < English >"),tr("BACK   [ESC]"));
+        return;
+    }
+    buttons(menu,Screen::Title,tr("START GAME   [ENTER]"),tr("SETTINGS   [S]"));
 #ifndef NDEBUG
-    center("F5   FLOOR 5 BOSS       F10   FINAL BOSS",632,18,gold);
+    center(tr("F5   FLOOR 5 BOSS       F10   FINAL BOSS"),678,18,gold);
 #endif
 }
 
@@ -266,32 +324,32 @@ void roomObject(Dungeon::Kind kind,bool claimed) {
 
 static const char* explorationHint(const Room& game) {
     if (game.locked() && game.currentRoom().kind==Dungeon::Kind::Elite)
-        return "ELITE PLACEHOLDER    -    DEFEAT BOTH ENEMIES";
-    if (game.locked()) return "DOORS LOCKED    -    DEFEAT ALL ENEMIES";
+        return tr("ELITE PLACEHOLDER    -    DEFEAT BOTH ENEMIES");
+    if (game.locked()) return tr("DOORS LOCKED    -    DEFEAT ALL ENEMIES");
     int door=game.nearbyDoor();
     if (door!=Dungeon::noRoom) {
-        constexpr const char* names[]={"NORTH","EAST","SOUTH","WEST"};
+        const char* names[]={tr("NORTH"),tr("EAST"),tr("SOUTH"),tr("WEST")};
         int target=game.currentRoom().neighbors[door];
         const auto& next=game.currentFloor().rooms.at(target);
         if (next.kind==Dungeon::Kind::Boss && game.floorNumber==Room::floorCount)
-            return "[E]  FINAL BATTLE    -    NO RETURN";
+            return tr("[E]  FINAL BATTLE    -    NO RETURN");
         if (next.kind==Dungeon::Kind::Elite && !next.cleared)
-            return "[E]  ENTER ELITE ROOM    -    PLACEHOLDER FIGHT";
-        return TextFormat("[E]  GO %s    -    ROOM %d",names[door],target);
+            return tr("[E]  ENTER ELITE ROOM    -    PLACEHOLDER FIGHT");
+        return TextFormat(tr("[E]  GO %s    -    ROOM %d"),names[door],target);
     }
     if (game.hasStairs()) {
-        if (!game.nearObject()) return "MOVE TO THE STAIRS IN THE CENTER";
+        if (!game.nearObject()) return tr("MOVE TO THE STAIRS IN THE CENTER");
         if (game.confirming()) return game.pendingElite() ?
-            "REWARDS AND ELITE REMAIN    [E] AGAIN TO DESCEND    ESC CANCEL" :
-            "UNCLAIMED REWARDS    [E] AGAIN TO DESCEND    ESC CANCEL";
-        return TextFormat("[E]  DESCEND TO FLOOR %d",game.floorNumber+1);
+            tr("REWARDS AND ELITE REMAIN    [E] AGAIN TO DESCEND    ESC CANCEL") :
+            tr("UNCLAIMED REWARDS    [E] AGAIN TO DESCEND    ESC CANCEL");
+        return TextFormat(tr("[E]  DESCEND TO FLOOR %d"),game.floorNumber+1);
     }
     if (game.nearObject()) {
         if (game.currentRoom().kind==Dungeon::Kind::Shrine)
-            return game.currentRoom().claimed ? "SHRINE EXHAUSTED" : "[E]  CHOOSE A BLESSING";
-        return game.currentRoom().claimed ? "EMPTY CHEST" : "[E]  OPEN CHEST";
+            return game.currentRoom().claimed ? tr("SHRINE EXHAUSTED") : tr("[E]  CHOOSE A BLESSING");
+        return game.currentRoom().claimed ? tr("EMPTY CHEST") : tr("[E]  OPEN CHEST");
     }
-    return "APPROACH A DOOR AND PRESS [E]    -    GOLD MARKS THE MAIN PATH";
+    return tr("APPROACH A DOOR AND PRESS [E]    -    GOLD MARKS THE MAIN PATH");
 }
 
 void hud(const Room& game) {
@@ -301,80 +359,86 @@ void hud(const Room& game) {
     constexpr auto map=Layout::minimap;
     constexpr int labelSize=18;
     static_assert(map.y>=labelSize+4, "Leave padding above the minimap");
-    const char* floorLabel=TextFormat("FLOOR  %d / %d",game.floorNumber,Room::floorCount);
+    const char* floorLabel=TextFormat(tr("FLOOR  %d / %d"),game.floorNumber,Room::floorCount);
     DrawRectangleRec({map.x,0,map.width,map.y},night);
-    DrawText(floorLabel,int(map.x+(map.width-MeasureText(floorLabel,labelSize))/2),
+    Language::draw(floorLabel,int(map.x+(map.width-Language::measure(floorLabel,labelSize))/2),
              int(map.y-labelSize)/2,labelSize,gold);
     int x=int(Layout::hp.x), y=int(Layout::hp.y);
     plaque(x,y,int(Layout::hp.width),int(Layout::hp.height));
     heart(x+41,y+40);
-    DrawText(TextFormat("HP %d / %d",player.health(),s.maxHp),x+80,y+16,16,bone);
+    Language::draw(TextFormat(tr("HP %d / %d"),player.health(),s.maxHp),x+80,y+16,16,bone);
     health(x+80,y+44,110,player.health(),s.maxHp);
     const auto bag=Layout::inventory;
     plaque(int(bag.x),int(bag.y),int(bag.width),int(bag.height));
-    DrawText(TextFormat("[R] POTIONS  %d/%d",s.potions,potionLimit),
+    Language::draw(TextFormat(tr("[R] POTIONS  %d/%d"),s.potions,potionLimit),
              int(bag.x)+12,int(bag.y)+12,17,s.potions ? gold : brass);
     if (s.frenzyRooms>0 || s.whetstones>0) {
         plaque(int(bag.x),486,int(bag.width),60);
-        DrawText(TextFormat("WHETSTONE  %d/%d",s.whetstones,whetstoneLimit),20,496,16,gold);
-        DrawText(TextFormat("FRENZY  %d FIGHTS",s.frenzyRooms),20,519,16,s.frenzyRooms ? mint : brass);
+        Language::draw(TextFormat(tr("WHETSTONE  %d/%d"),s.whetstones,whetstoneLimit),20,496,16,gold);
+        Language::draw(TextFormat(tr("FRENZY  %d FIGHTS"),s.frenzyRooms),20,519,16,s.frenzyRooms ? mint : brass);
     }
 
     const auto& xp=game.experience;
     const auto meter=Layout::experience;
     x=int(meter.x); y=int(meter.y);
     plaque(x,y,int(meter.width),int(meter.height));
-    DrawText(TextFormat("LV %d",xp.level),x+12,y+10,17,bone);
-    DrawText(TextFormat("XP %d/%d",xp.xp,xp.required()),x+82,y+10,15,gold);
+    Language::draw(TextFormat(tr("LV %d"),xp.level),x+12,y+10,17,bone);
+    Language::draw(TextFormat(tr("XP %d/%d"),xp.xp,xp.required()),x+82,y+10,15,gold);
     DrawRectangle(x+12,y+33,180,7,shade);
     DrawRectangle(x+12,y+33,180*xp.xp/xp.required(),7,mint);
-    DrawText(xp.pending ? TextFormat("[L]  UPGRADE x%d",xp.pending) : "DEFEAT FOES FOR XP",
-             x+12,y+48,14,xp.pending ? mint : brass);
+    Language::draw(xp.pending ? TextFormat(tr("[L]  UPGRADE x%d"),xp.pending) : tr("DEFEAT FOES FOR XP"),
+             x+12,y+48,14,xp.pending ? mint : (Language::chinese() ? gold : brass));
 
     const auto status=Layout::status;
     x=int(status.x); y=int(status.y);
     plaque(x,y,int(status.width),int(status.height));
-    DrawText(TextFormat("ROOM %d",game.currentRoom().id),x+12,y+14,18,bone);
-    DrawText(TextFormat("VISITED %d/%d",game.visitedCount(),game.roomCount()),x+12,y+40,16,gold);
-    DrawText(TextFormat("KILLS %d",game.kills),x+12,y+61,16,gold);
+    Language::draw(TextFormat(tr("ROOM %d"),game.currentRoom().id),x+12,y+14,18,bone);
+    Language::draw(TextFormat(tr("VISITED %d/%d"),game.visitedCount(),game.roomCount()),x+12,y+40,16,gold);
+    Language::draw(TextFormat(tr("KILLS %d"),game.kills),x+12,y+61,16,gold);
     DrawRectangle(x+10,y+86,136,2,shade);
-    weapon(x+12,y+100,false,!player.usingBow());
-    weapon(x+12,y+162,true,player.usingBow());
+    weapon(x+12,y+100,s.meleeId,!player.usingBow());
+    weapon(x+12,y+162,s.rangedId,player.usingBow());
     roll(x+12,y+222,player.cooldown(),s.rollDelay);
     DrawRectangle(x+10,y+278,136,2,shade);
-    DrawText("OBJECTIVE",x+12,y+289,14,gold);
+    Language::draw(tr("OBJECTIVE"),x+12,y+289,14,gold);
     const Boss* boss=game.liveBoss();
-    const char* goal=game.hasStairs() ? "DESCEND" : "EXPLORE";
-    if (game.locked()) goal=boss ? "SLAY THE WATCHER" : "CLEAR THE ROOM";
-    if (game.choosing()) goal="PICK AN UPGRADE";
-    if (game.screen==Screen::Victory) goal="VICTORY";
-    if (game.screen==Screen::Defeat) goal="DEFEAT";
+    const char* goal=game.hasStairs() ? tr("DESCEND") : tr("EXPLORE");
+    if (game.locked()) goal=boss ? tr("SLAY THE WATCHER") : tr("CLEAR THE ROOM");
+    if (game.choosing()) goal=tr("PICK AN UPGRADE");
+    if (game.screen==Screen::Victory) goal=tr("VICTORY");
+    if (game.screen==Screen::Defeat) goal=tr("DEFEAT");
     int size=16;
-    while (size>10 && MeasureText(goal,size)>int(status.width)-20) --size;
-    DrawText(goal,x+12,y+312,size,bone);
+    while (size>10 && Language::measure(goal,size)>int(status.width)-20) --size;
+    Language::draw(goal,x+12,y+312,size,bone);
 
     if (game.screen==Screen::Battle && boss) {
         const auto bar=Layout::bossBar;
         plaque(int(bar.x),int(bar.y),int(bar.width),int(bar.height));
         health(int(bar.x)+6,int(bar.y)+3,int(bar.width)-12,boss->hp,boss->maxHp);
-        DrawText(TextFormat("WATCHER  %d/%d",boss->hp,boss->maxHp),142,696,18,bone);
-        DrawText("RMB  ROLL   ESC  PAUSE",938,696,16,mint);
+        Language::draw(TextFormat(tr("WATCHER  %d/%d"),boss->hp,boss->maxHp),142,696,18,bone);
+        Language::draw(tr("RMB  ROLL   ESC  PAUSE"),938,696,16,mint);
     } else if (game.screen==Screen::Battle) {
         center(explorationHint(game),694,18,mint);
     } else if (game.choosing()) {
         constexpr const char* keys[]={"","[1]","[1]  [2]","[1]  [2]  [3]"};
-        center(TextFormat("%s    ESC  CLOSE",keys[game.offers().size()]),694,18,mint);
+        center(TextFormat(tr("%s    ESC  CLOSE"),keys[game.offers().size()]),694,18,mint);
     }
 }
 
-void overlay(const Room& game,float time,float open,int look) {
+void overlay(const Room& game,float time,float open,int look,const Menu& menu) {
     const auto bounds=Layout::overlay;
     plaque(int(bounds.x),int(bounds.y),int(bounds.width),int(bounds.height));
     if (game.screen==Screen::Paused) {
         Shrine::sigil(640,226,open,look,2);
-        center("PAUSED",307,48);
-        rule(380,216);
-        prompt("ESC  TO RESUME",412,320);
+        if (menu.confirming) {
+            center(tr("Quit without saving progress?"),314,28,gold);
+            buttons(menu,game.screen,tr("YES"),tr("NO"));
+        } else {
+            center(tr("PAUSED"),299,46);
+            buttons(menu,game.screen,tr("RESUME   [ESC]"),tr("MAIN MENU   [T]"));
+        }
+        rule(362,216);
+        center(tr("UP / DOWN    ENTER TO SELECT"),532,16,brass);
         stats(game.player.attributes());
     } else if (game.choosing()) {
         rewards(game,time);
@@ -382,10 +446,10 @@ void overlay(const Room& game,float time,float open,int look) {
         bool lost=game.screen==Screen::Defeat;
         if (!lost) Shrine::reflection(1126,612,time);
         Shrine::sigil(640,216,open,look,2);
-        center(lost ? "DEFEAT" : "VICTORY",289,58,lost ? Color{255,99,95,255} : gold);
+        center(lost ? tr("DEFEAT") : tr("VICTORY"),289,58,lost ? Color{255,99,95,255} : gold);
         rule(378,246);
-        center(TextFormat("FLOOR  %d / %d      KILLS  %d",game.floorNumber,Room::floorCount,game.kills),410,26);
-        prompt("ENTER  RESTART      T  TITLE",496,540);
+        center(TextFormat(tr("FLOOR  %d / %d      KILLS  %d"),game.floorNumber,Room::floorCount,game.kills),410,26);
+        prompt(tr("ENTER  RESTART      T  TITLE"),496,540);
     }
 }
 }

@@ -18,7 +18,14 @@ void Room::openChest() {
         auto first = choices.begin();
         if (floorNumber==1 && first!=choices.end() && *first==Upgrade::Potion) ++first;
         std::shuffle(first,choices.end(),draw);
-        if (choices.size()>2) choices.resize(2);
+        std::vector<Upgrade> gear;
+        for (auto item : {Upgrade::Scythe,Upgrade::Crossbow})
+            if (eligible(item)) gear.push_back(item);
+        if (!gear.empty()) {
+            if (choices.size()>1) choices.resize(1);
+            std::shuffle(gear.begin(),gear.end(),draw);
+            choices.push_back(gear.front());
+        } else if (choices.size()>2) choices.resize(2);
     }
     // Keep disabled slots in place unless the entire saved offer has expired.
     if (std::none_of(choices.begin(),choices.end(),eligible))

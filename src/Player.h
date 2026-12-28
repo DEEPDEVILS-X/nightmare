@@ -6,7 +6,7 @@ class Player {
 public:
     void update(float dt, Vector2 movement, Vector2 mouse, bool rollPressed, bool mouseValid = true);
     void switchWeapon() { active = 1 - active; }
-    const char* weaponName() const { return weapons[active]->name(); }
+    WeaponId activeId() const { return usingBow() ? stats.rangedId : stats.meleeId; }
     bool usingBow() const { return active == 1; }
     Vector2 rollHeading() const { return rollDirection; }
     void attack(Combat& combat);

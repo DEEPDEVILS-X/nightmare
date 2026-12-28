@@ -1,4 +1,6 @@
 #include "Room.h"
+#include "Menu.h"
+#include "Language.h"
 #include "Viewport.h"
 #include "WindowFit.h"
 #include "Interface.h"
@@ -97,7 +99,7 @@ float eyeOpenness(double seconds) {
 float bladeAngle(const Combat& combat) {
     float progress=std::min(1.f,(1-combat.slashLeft/slashDuration)/0.82f);
     float side=std::cos(combat.slashAngle*DEG2RAD)<0 ? -1.f : 1.f;
-    return combat.slashAngle+side*(progress-0.5f)*swordAngle;
+    return combat.slashAngle+side*(progress-0.5f)*combat.slashArc;
 }
 
 void drawPlayer(const Player& player, const Combat& combat) {
@@ -109,7 +111,7 @@ void drawPlayer(const Player& player, const Combat& combat) {
     if (!player.usingBow() && combat.slashLeft>0)
         blade=Vector2Rotate({1,0},bladeAngle(combat)*DEG2RAD);
     hunter(p, aim, blade, player.rolling() ? player.rollHeading() : Vector2{},
-           player.usingBow(), visuals.hurt > 0, visuals.time, visuals.stride);
+           player.activeId(), visuals.hurt > 0, visuals.time, visuals.stride);
 }
 
 void drawBoss(const Boss& boss) {
@@ -192,7 +194,7 @@ void drawSlash(const Combat& combat) {
     float life=combat.slashLeft/slashDuration;
     const Vector2 origin=combat.slashOrigin;
     const float reach=combat.slashRadius;
-    const float start=combat.slashAngle-swordAngle/2, end=start+swordAngle;
+    const float start=combat.slashAngle-combat.slashArc/2, end=start+combat.slashArc;
     const float sweep=bladeAngle(combat);
     const float opacity=std::min(1.f,life*2.5f);
     auto point=[&](float degrees,float length) {
@@ -222,7 +224,7 @@ void drawSlash(const Combat& combat) {
         constexpr int segments=48;
         for (int i=0;i<=segments;++i) {
             float t=float(i)/segments;
-            float angle=(combat.slashAngle+(t-0.5f)*swordAngle)*DEG2RAD;
+            float angle=(combat.slashAngle+(t-0.5f)*combat.slashArc)*DEG2RAD;
             Vector2 dir{std::cos(angle),std::sin(angle)};
             float width=thickness*std::sqrt(life)*4*t*(1-t);
             Vector2 a=Vector2Add(combat.slashOrigin,Vector2Scale(dir,combat.slashRadius));
@@ -333,7 +335,35 @@ void drawRoom(const Room& game) {
     UI::hud(game);
 }
 
-void handleInput(Room& game, const Viewport& view) {
+void handleInput(Room& game, const Viewport& view, Menu& menu) {
+    if (game.screen==Screen::Title || game.screen==Screen::Paused) {
+        bool click=IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+        auto mouse=view.toCanvas(GetMousePosition());
+        if (mouse && (click || Vector2LengthSqr(GetMouseDelta())>0)) {
+            for (int i=0;i<2;++i) {
+                if (!CheckCollisionPointRec(*mouse,menu.button(i,game.screen))) continue;
+                menu.selected=i;
+                if (click) {
+                    menu.act(game,MenuAction::Accept);
+                    return;
+                }
+            }
+        }
+        if (IsKeyPressed(KEY_ESCAPE)) menu.act(game,MenuAction::Back);
+        else if (IsKeyPressed(KEY_ENTER)) menu.act(game,MenuAction::Accept);
+        else if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_DOWN)) menu.act(game,MenuAction::Move);
+        else if (IsKeyPressed(KEY_S)) menu.act(game,MenuAction::Settings);
+        else if (IsKeyPressed(KEY_T)) menu.act(game,MenuAction::Title);
+        else if (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_RIGHT)) menu.act(game,MenuAction::Language);
+#ifndef NDEBUG
+        else if (game.screen==Screen::Title && !menu.settings) {
+            if (IsKeyPressed(KEY_F5)) game.testBoss(5);
+            else if (IsKeyPressed(KEY_F10)) game.testBoss(10);
+            if (game.screen!=Screen::Title) menu.selected=0;
+        }
+#endif
+        return;
+    }
     if (game.choosing()) {
         // Track E releases while play is frozen. A held key must not reopen a shrine.
         game.update(0,{},{},false,false,false,false,IsKeyDown(KEY_E));
@@ -348,13 +378,9 @@ void handleInput(Room& game, const Viewport& view) {
         game.openLevelUp();
         return;
     }
-    if (game.screen == Screen::Title || game.screen == Screen::Defeat || game.screen == Screen::Victory) {
+    if (game.screen == Screen::Defeat || game.screen == Screen::Victory) {
         if (IsKeyPressed(KEY_ENTER)) game.start();
-        else if (game.screen != Screen::Title && IsKeyPressed(KEY_T)) game.returnToTitle();
-#ifndef NDEBUG
-        else if (game.screen == Screen::Title && IsKeyPressed(KEY_F5)) game.testBoss(5);
-        else if (game.screen == Screen::Title && IsKeyPressed(KEY_F10)) game.testBoss(10);
-#endif
+        else if (IsKeyPressed(KEY_T)) game.returnToTitle();
         return;
     }
     if (IsKeyPressed(KEY_ESCAPE)) {
@@ -398,6 +424,8 @@ int main() {
     SetTextureFilter(canvas.texture, TEXTURE_FILTER_POINT);
     // Shrine builds its own render targets before any canvas pass.
     Shrine::load();
+    Language::load();
+    Menu menu;
     Room game;
     while (!WindowShouldClose()) {
         const Viewport view(GetScreenWidth(), GetScreenHeight());
@@ -409,7 +437,7 @@ int main() {
         int oldHp = game.player.health();
         Vector2 previous = game.player.position();
         const auto previousScreen = game.screen;
-        handleInput(game, view);
+        handleInput(game, view, menu);
         if (game.screen==Screen::Battle && (previousScreen==Screen::Title ||
             previousScreen==Screen::Defeat || previousScreen==Screen::Victory))
             visuals = Visuals{};
@@ -418,11 +446,11 @@ int main() {
         BeginTextureMode(canvas);
         ClearBackground(background);
         if (game.screen == Screen::Title) {
-            UI::title(eyeOpenness(GetTime()),visuals.look());
+            UI::title(eyeOpenness(GetTime()),visuals.look(),menu);
         } else {
             drawRoom(game);
             if (game.screen != Screen::Battle && game.screen != Screen::Descending)
-                UI::overlay(game,visuals.eventTime,visuals.open,visuals.look());
+                UI::overlay(game,visuals.eventTime,visuals.open,visuals.look(),menu);
         }
         EndTextureMode();
 
@@ -431,8 +459,10 @@ int main() {
         // Framebuffer textures have their vertical axis reversed.
         DrawTexturePro(canvas.texture, {0, 0, float(width), -float(height)}, view.content,
                        {0, 0}, 0, WHITE);
+        Language::drawWindowText(view);
         EndDrawing();
     }
+    Language::unload();
     Shrine::unload();
     UnloadRenderTexture(canvas);
     CloseWindow();

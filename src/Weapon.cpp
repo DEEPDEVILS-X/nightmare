@@ -12,9 +12,11 @@ void Weapon::tick(float dt) {
 
 void Sword::attack(Vector2 origin, Vector2 aim, Combat& combat, const RunStats& stats) {
     if (cooldown > 0) return;
-    cooldown = swordInterval;
+    const auto weapon = stats.melee();
+    cooldown = weapon.interval;
+    combat.slashArc = weapon.angle;
     combat.slashOrigin = origin;
-    combat.slashRadius = stats.reach;
+    combat.slashRadius = weapon.reach;
     combat.slashAngle = std::atan2(aim.y, aim.x) * RAD2DEG;
     combat.slashLeft = slashDuration;
     combat.slashContacts.clear();
@@ -23,9 +25,9 @@ void Sword::attack(Vector2 origin, Vector2 aim, Combat& combat, const RunStats& 
     for (auto& target : combat.enemies) {
         Vector2 offset = Vector2Subtract(target->center, origin);
         float distance = Vector2Length(offset);
-        if (distance <= stats.reach &&
-            Vector2DotProduct(aim, offset) >= distance * std::cos(swordAngle * 0.5f * DEG2RAD)) {
-            target->takeDamage(stats.sword);
+        if (distance <= weapon.reach &&
+            Vector2DotProduct(aim, offset) >= distance * std::cos(weapon.angle * 0.5f * DEG2RAD)) {
+            target->takeDamage(weapon.damage);
             // Keep a value, never a pointer to a target that may die this frame.
             Vector2 normal = distance > 0 ? Vector2Normalize(offset) : aim;
             combat.slashContacts.push_back(Vector2Subtract(target->center,
@@ -36,10 +38,11 @@ void Sword::attack(Vector2 origin, Vector2 aim, Combat& combat, const RunStats& 
 
 void Bow::attack(Vector2 origin, Vector2 aim, Combat& combat, const RunStats& stats) {
     if (cooldown > 0) return;
-    cooldown = bowInterval;
-    for (int i = 0; i < stats.arrows; ++i) {
-        float degrees = (i - (stats.arrows - 1) * 0.5f) * arrowSpacing;
-        combat.arrows.push_back({origin, Vector2Rotate(aim, degrees * DEG2RAD), stats.arrow});
+    const auto weapon = stats.ranged();
+    cooldown = weapon.interval;
+    for (int i = 0; i < weapon.arrows; ++i) {
+        float degrees = (i - (weapon.arrows - 1) * 0.5f) * arrowSpacing;
+        combat.arrows.push_back({origin, Vector2Rotate(aim, degrees * DEG2RAD), weapon.damage, weapon.speed});
     }
 }
 
@@ -76,7 +79,7 @@ void Combat::update(float dt, Player& player) {
         enemy->flash = std::max(0.0f, enemy->flash - dt);
     }
     for (auto it = arrows.begin(); it != arrows.end();) {
-        if (advanceArrow(*it, arrowSpeed * dt, *this)) it = arrows.erase(it);
+        if (advanceArrow(*it, it->speed * dt, *this)) it = arrows.erase(it);
         else ++it;
     }
 

@@ -1,9 +1,10 @@
 #pragma once
 #include "Balance.h"
+#include "WeaponData.h"
 #include <algorithm>
 
 enum class Upgrade { Damage, Health, Speed, Reach, Spread, Roll, SwordPower, ArrowPower, Vitality,
-                     Potion, Whetstone, Frenzy, Heart, Crystal };
+                     Potion, Whetstone, Frenzy, Heart, Crystal, Scythe, Crossbow };
 
 // In enum order. Only the six shrine blessings have stack limits.
 constexpr std::array<int,6> shrineLimits{3,4,3,3,2,4};
@@ -29,11 +30,10 @@ struct Experience {
 struct RunStats {
     int hp = Balance::maxHealth;
     int maxHp = Balance::maxHealth;
-    int sword = Balance::swordDamage;
-    int arrow = Balance::arrowDamage;
-    int arrows = 1;
+    WeaponId meleeId = WeaponId::Rapier;
+    WeaponId rangedId = WeaponId::BoneBow;
+    int meleeBonus = 0, rangedBonus = 0;
     float speed = Balance::walkSpeed;
-    float reach = Balance::swordRange;
     float rollDelay = Balance::rollCooldown;
 
     std::array<int,shrineLimits.size()> stacks{};
@@ -50,11 +50,31 @@ struct RunStats {
     }
 
     void onClear() {
-        if (frenzyRooms>0 && --frenzyRooms==0) {
-            sword -= Balance::frenzyDamage;
-            arrow -= Balance::frenzyDamage;
-        }
+        if (frenzyRooms>0) --frenzyRooms;
     }
+
+    bool equip(WeaponId id) {
+        const auto& next = Balance::baseWeapon(id);
+        auto& slot = next.ranged() ? rangedId : meleeId;
+        if (slot==id || (Balance::baseWeapon(slot).elite && !next.elite)) return false;
+        slot = id;
+        return true;
+    }
+
+    WeaponStats effective(WeaponId id) const {
+        using namespace Balance;
+        auto result = baseWeapon(id);
+        int permanent = whetstones*whetstoneDamage + stacks[int(Upgrade::Damage)]*damageBonus;
+        permanent += result.ranged() ? rangedBonus : meleeBonus;
+        result.damage += permanent + (frenzyRooms>0 ? frenzyDamage : 0);
+        if (result.ranged())
+            result.arrows = std::min(maxArrows,result.arrows + stacks[int(Upgrade::Spread)]);
+        else
+            result.reach += stacks[int(Upgrade::Reach)]*rangeBonus;
+        return result;
+    }
+    WeaponStats melee() const { return effective(meleeId); }
+    WeaponStats ranged() const { return effective(rangedId); }
 
     bool apply(Upgrade choice) {
         auto i = static_cast<std::size_t>(choice);
@@ -64,6 +84,8 @@ struct RunStats {
         }
         using namespace Balance;
         switch (choice) {
+        case Upgrade::Scythe: return equip(WeaponId::Scythe);
+        case Upgrade::Crossbow: return equip(WeaponId::Crossbow);
         case Upgrade::Potion:
             if (potions>=potionLimit) return false;
             ++potions;
@@ -71,14 +93,10 @@ struct RunStats {
         case Upgrade::Whetstone:
             if (whetstones>=whetstoneLimit) return false;
             ++whetstones;
-            sword += whetstoneDamage;
-            arrow += whetstoneDamage;
             break;
         case Upgrade::Frenzy:
             if (frenzyRooms>0) return false;
             frenzyRooms = frenzyDuration;
-            sword += frenzyDamage;
-            arrow += frenzyDamage;
             break;
         case Upgrade::Heart:
             if (hp>=maxHp) return false;
@@ -88,23 +106,21 @@ struct RunStats {
             hp += crystalHealth;
             maxHp += crystalHealth;
             break;
-        case Upgrade::SwordPower: sword += levelSword; break;
-        case Upgrade::ArrowPower: arrow += levelArrow; break;
+        case Upgrade::SwordPower: meleeBonus += levelSword; break;
+        case Upgrade::ArrowPower: rangedBonus += levelArrow; break;
         case Upgrade::Vitality:
             hp += levelHealth;
             maxHp += levelHealth;
             break;
-        case Upgrade::Damage:
-            sword += damageBonus;
-            arrow += damageBonus;
-            break;
+
         case Upgrade::Health:
             hp += healthBonus;
             maxHp += healthBonus;
             break;
         case Upgrade::Speed: speed += speedBonus; break;
-        case Upgrade::Reach: reach += rangeBonus; break;
-        case Upgrade::Spread: ++arrows; break;
+        case Upgrade::Damage:
+        case Upgrade::Reach:
+        case Upgrade::Spread: break; // effective() reads their stack counts.
         case Upgrade::Roll:
             rollDelay = std::max(minRollCooldown, rollDelay - cooldownReduction);
             break;

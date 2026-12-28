@@ -68,7 +68,7 @@ void visit(Room& g, Totals& totals, bool full) {
                 check(r.claimed && g.screen==Screen::Battle,"shrine claimed");
             } else {
                 check(g.screen==Screen::Chest && !r.claimed && !g.offers().empty(),"chest");
-                g.choose(0);
+                g.choose(int(g.offers().size())-1);
                 check(r.claimed && g.screen==Screen::Battle,"chest claimed");
             }
         }
@@ -166,8 +166,10 @@ void descend(Room& g, bool full) {
     check(g.gateOpening()==0,"reset gate");
     check(g.floorNumber==n+1 && g.currentRoom().id==0 && g.visitedCount()==1 &&
           !g.confirming() && !g.locked() && g.screen==Screen::Battle,"next safe entrance");
-    check(g.kills==kills && g.player.health()==stats.hp && g.player.attributes().arrow==stats.arrow &&
-          g.player.attributes().stacks==stats.stacks && g.player.attributes().sword==stats.sword &&
+    check(g.player.attributes().meleeId==stats.meleeId && g.player.attributes().rangedId==stats.rangedId,
+          "equipment across floors");
+    check(g.kills==kills && g.player.health()==stats.hp && g.player.attributes().ranged().damage==stats.ranged().damage &&
+          g.player.attributes().stacks==stats.stacks && g.player.attributes().melee().damage==stats.melee().damage &&
           g.player.attributes().potions==stats.potions && g.player.attributes().whetstones==stats.whetstones &&
           g.player.attributes().frenzyRooms==stats.frenzyRooms &&
           g.experience.level==progress.level && g.experience.xp==progress.xp &&
@@ -194,7 +196,8 @@ void run(bool full) {
           totals.elites==(full ? 3 : 0) && totals.rooms==(full ? 80 : 48),"route totals");
     g.start();
     check(g.floorNumber==1 && g.kills==0 && g.player.health()==100 && g.experience.level==1 && !g.experience.xp && !g.player.usingBow() &&
-          g.player.attributes().arrow==18 && g.player.attributes().potions==1 && g.player.cooldown()==0 && g.visitedCount()==1 &&
+          g.player.attributes().meleeId==WeaponId::Rapier && g.player.attributes().rangedId==WeaponId::BoneBow &&
+          g.player.attributes().ranged().damage==18 && g.player.attributes().potions==1 && g.player.cooldown()==0 && g.visitedCount()==1 &&
           !g.confirming() && !g.locked() && g.screen==Screen::Battle,"fresh run");
 }
 }
