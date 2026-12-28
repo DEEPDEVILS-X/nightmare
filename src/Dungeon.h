@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <vector>
 
+enum class Upgrade;
+
 namespace Dungeon {
 constexpr int floorCount = 10;
 constexpr int noRoom = -1;
@@ -18,6 +20,7 @@ struct Room {
     bool visited = false;
     bool cleared = false;
     bool claimed = false;
+    std::vector<Upgrade> shrineOffers;
 
     int neighbor(Direction direction) const {
         return neighbors[static_cast<int>(direction)];

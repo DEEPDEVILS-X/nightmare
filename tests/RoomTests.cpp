@@ -29,16 +29,16 @@ void layoutTests() {
     static_assert(map.width == 211 && map.height == 211);
     for (float x : {field.x-Layout::trim,field.x+field.width}) {
         Rectangle wall{x,field.y,Layout::trim,field.height};
-        for (auto panel : {map,Layout::hp,Layout::inventory,Layout::status})
+        for (auto panel : {map,Layout::hp,Layout::inventory,Layout::experience,Layout::status})
             check(!overlaps(panel,wall),"side walls clear of HUD");
     }
-    Rectangle panels[]{map,Layout::hp,Layout::inventory,Layout::status,Layout::bossBar};
+    Rectangle panels[]{map,Layout::hp,Layout::inventory,Layout::experience,Layout::status,Layout::bossBar};
     for (auto panel : panels) {
         check(!overlaps(panel,field) && !overlaps(panel,Layout::overlay) &&
               panel.x >= 0 && panel.y >= 0 && panel.x+panel.width <= width &&
               panel.y+panel.height <= height, "panel bounds");
     }
-    for (int i=0;i<5;++i) for (int j=0;j<i;++j)
+    for (int i=0;i<int(std::size(panels));++i) for (int j=0;j<i;++j)
         check(!overlaps(panels[i],panels[j]), "panel separation");
 
     Vector2 centers[]{{664,76},{1064,376},{664,676},{264,376}};
@@ -66,6 +66,7 @@ void floorTests() {
               game.currentRoom().id==game.currentFloor().exitId,"debug boss");
         game.combat.enemies.at(0)->takeDamage(999);
         game.update(0,{},{},false,false,false);
+        while (game.screen==Screen::LevelUp) game.choose(0);
         check(!game.liveBoss() && (n==5 ? game.hasStairs() && game.screen==Screen::Battle :
                !game.hasStairs() && game.screen==Screen::Victory),"debug boss result");
     }

@@ -24,8 +24,8 @@ void Room::testBoss(int number) {
 
 void Room::beginRun(int number) {
     player = Player{};
-    offers = {};
-    selected = -1;
+    experience = {};
+    afterLevel = Screen::Battle;
     kills = 0;
     useHeld = false;
     runSeed = rng();
@@ -51,7 +51,9 @@ void Room::returnToTitle() {
 }
 
 void Room::pauseOrResume() {
-    if (confirmStairs) confirmStairs = false;
+    if (screen==Screen::Reward) screen = Screen::Battle;
+    else if (screen==Screen::LevelUp) screen = afterLevel;
+    else if (confirmStairs) confirmStairs = false;
     else if (screen==Screen::Battle) screen = Screen::Paused;
     else if (screen==Screen::Paused) screen = Screen::Battle;
 }
@@ -114,6 +116,10 @@ bool Room::interact() {
         });
         if (!confirmStairs && (unclaimed || pendingElite())) confirmStairs = true;
         else loadFloor(floorNumber+1,false);
+        return true;
+    }
+    if (nearObject() && currentRoom().kind==Dungeon::Kind::Shrine) {
+        openShrine();
         return true;
     }
     if (nearObject()) showingNote = true;
@@ -197,7 +203,8 @@ void Room::update(float dt, Vector2 movement, Vector2 mouse, bool roll, bool swa
         screen = Screen::Defeat;
         encounterActive = false;
         combat = Combat{};
-    } else if (encounterActive && defeated>0 && enemies.empty()) {
-        finishEncounter();
+    } else if (encounterActive && defeated>0) {
+        if (enemies.empty()) finishEncounter();
+        awardKills(defeated);
     }
 }

@@ -62,7 +62,11 @@ void visit(Room& g, Totals& totals, bool full) {
         if (r.kind==Kind::Chest || r.kind==Kind::Shrine) {
             g.player.enterRoom(Balance::playerSpawn,false);
             tick(g,true);
-            check(g.inspecting() && !r.claimed && g.screen==Screen::Battle,"safe reward preview");
+            if (r.kind==Kind::Shrine) {
+                check(g.screen==Screen::Reward && !r.claimed && !g.offers().empty(),"shrine preview");
+                g.choose(0);
+                check(r.claimed && g.screen==Screen::Battle,"shrine claimed");
+            } else check(g.inspecting() && !r.claimed && g.screen==Screen::Battle,"safe chest");
         }
     }
     if (count>0) {
@@ -76,8 +80,16 @@ void visit(Room& g, Totals& totals, bool full) {
             e->takeDamage(999);
         }
         check(ranged<=2,"ranged cap");
+        Experience expected=g.experience;
+        expected.gain(count*(r.kind==Kind::Elite ? 30 : r.kind==Kind::Boss ? 100 : 10));
         totals.kills+=count;
         tick(g);
+        check(g.experience.level==expected.level && g.experience.xp==expected.xp &&
+              g.experience.pending==expected.pending,"experience by enemy type");
+        while (g.screen==Screen::LevelUp) {
+            check(g.experience.pending>0 && g.offers().size()==3,"level options");
+            g.choose(0);
+        }
         check(!g.locked() && !g.liveBoss() && r.cleared && g.kills==totals.kills,"clear once");
         if (r.kind==Kind::Boss && n==10) {
             check(g.screen==Screen::Victory && !g.hasStairs(),"final victory");
@@ -133,11 +145,15 @@ void descend(Room& g, bool full) {
         g.player.update(.01f,{1,0},{900,420},true);
     }
     const int kills=g.kills;
+    const auto stats=g.player.attributes();
+    const auto progress=g.experience;
     float remaining=g.player.cooldown();
     tick(g,true);
     check(g.floorNumber==n+1 && g.currentRoom().id==0 && g.visitedCount()==1 &&
           !g.confirming() && !g.locked() && g.screen==Screen::Battle,"next safe entrance");
-    check(g.kills==kills && g.player.health()==90 && g.player.attributes().arrow==23 &&
+    check(g.kills==kills && g.player.health()==stats.hp && g.player.attributes().arrow==stats.arrow &&
+          g.player.attributes().stacks==stats.stacks && g.player.attributes().sword==stats.sword &&
+          g.experience.level==progress.level && g.experience.xp==progress.xp &&
           g.player.usingBow() && !g.player.rolling() && g.player.cooldown()==remaining,"floor inheritance");
     check(g.combat.arrows.empty() && g.combat.shots.empty() && !g.combat.slashLeft,"transient cleanup");
     if (n==1) {
@@ -160,7 +176,7 @@ void run(bool full) {
     check(g.screen==Screen::Victory && totals.bosses==2 && totals.ordinary==(full ? 37 : 28) &&
           totals.elites==(full ? 3 : 0) && totals.rooms==(full ? 80 : 48),"route totals");
     g.start();
-    check(g.floorNumber==1 && g.kills==0 && g.player.health()==100 && !g.player.usingBow() &&
+    check(g.floorNumber==1 && g.kills==0 && g.player.health()==100 && g.experience.level==1 && !g.experience.xp && !g.player.usingBow() &&
           g.player.attributes().arrow==18 && g.player.cooldown()==0 && g.visitedCount()==1 &&
           !g.confirming() && !g.locked() && g.screen==Screen::Battle,"fresh run");
 }

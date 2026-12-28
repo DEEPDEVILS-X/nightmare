@@ -70,7 +70,7 @@ void route() {
     check(!g.nearObject(),"outside inspection radius");
     place(g,612,420);
     tick(g,true);
-    check(g.inspecting() && g.screen==Screen::Battle && g.selected==-1, "chest note");
+    check(g.inspecting() && g.screen==Screen::Battle, "chest note");
     cross(g,560,822,1,{560,60});
     check(!g.inspecting() && g.currentRoom().cleared && g.combat.enemies.empty(), "safe revisit");
     cross(g,18,420,0,{1060,420});
@@ -88,7 +88,8 @@ void route() {
     check(g.currentRoom().id==5, "no shrine to chest door");
     place(g,560,420);
     tick(g,true);
-    check(g.inspecting() && g.screen==Screen::Battle && g.selected==-1, "shrine note");
+    check(g.screen==Screen::Reward && g.offers().size()==3, "shrine choices");
+    g.pauseOrResume();
     cross(g,560,822,2,{560,60});
     cross(g,560,822,3,{560,60});
     place(g,560,420);

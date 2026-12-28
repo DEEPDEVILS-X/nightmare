@@ -5,7 +5,7 @@ set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build static raylib" FORCE)
 set(BUILD_EXAMPLES OFF CACHE BOOL "Skip raylib examples" FORCE)
 add_subdirectory(third_party/raylib)
 
-set(game_rules src/Player.cpp src/Enemy.cpp src/Weapon.cpp src/Dungeon.cpp src/Exploration.cpp)
+set(game_rules src/Rewards.cpp src/Player.cpp src/Enemy.cpp src/Weapon.cpp src/Dungeon.cpp src/Exploration.cpp)
 add_executable(nightmare src/main.cpp src/Shrine.cpp src/Shrine.h ${game_rules} src/Player.h src/Balance.h
     src/Viewport.h src/WindowFit.h src/WindowFit.cpp
     src/Watcher.cpp src/Watcher.h
@@ -54,3 +54,10 @@ target_include_directories(campaign_tests PRIVATE src)
 target_compile_features(campaign_tests PRIVATE cxx_std_17)
 target_link_libraries(campaign_tests PRIVATE raylib)
 add_test(NAME ten_floor_run COMMAND campaign_tests)
+
+add_executable(reward_tests tests/RewardTests.cpp src/Minimap.cpp ${game_rules})
+target_include_directories(reward_tests PRIVATE src)
+target_compile_definitions(reward_tests PRIVATE FIXED_LAYOUT)
+target_compile_features(reward_tests PRIVATE cxx_std_17)
+target_link_libraries(reward_tests PRIVATE raylib)
+add_test(NAME rewards COMMAND reward_tests)

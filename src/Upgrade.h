@@ -2,7 +2,27 @@
 #include "Balance.h"
 #include <algorithm>
 
-enum class Upgrade { Damage, Health, Speed, Reach, Spread, Roll };
+enum class Upgrade { Damage, Health, Speed, Reach, Spread, Roll, SwordPower, ArrowPower, Vitality };
+
+// In enum order. Only the six shrine blessings have stack limits.
+constexpr std::array<int,6> shrineLimits{3,4,3,3,2,4};
+
+struct Experience {
+    int level = 1;
+    int xp = 0;
+    int pending = 0;
+    int required() const {
+        return Balance::firstLevelXP + (level-1)*Balance::extraXPPerLevel;
+    }
+    void gain(int amount) {
+        xp += amount;
+        while (xp >= required()) {
+            xp -= required();
+            ++level;
+            ++pending;
+        }
+    }
+};
 
 // A fresh Player starts with a fresh copy of the base values.
 struct RunStats {
@@ -15,9 +35,22 @@ struct RunStats {
     float reach = Balance::swordRange;
     float rollDelay = Balance::rollCooldown;
 
-    void apply(Upgrade choice) {
+    std::array<int,shrineLimits.size()> stacks{};
+
+    bool apply(Upgrade choice) {
+        auto i = static_cast<std::size_t>(choice);
+        if (i < stacks.size()) {
+            if (stacks[i] >= shrineLimits[i]) return false;
+            ++stacks[i];
+        }
         using namespace Balance;
         switch (choice) {
+        case Upgrade::SwordPower: sword += levelSword; break;
+        case Upgrade::ArrowPower: arrow += levelArrow; break;
+        case Upgrade::Vitality:
+            hp += levelHealth;
+            maxHp += levelHealth;
+            break;
         case Upgrade::Damage:
             sword += damageBonus;
             arrow += damageBonus;
@@ -33,5 +66,6 @@ struct RunStats {
             rollDelay = std::max(minRollCooldown, rollDelay - cooldownReduction);
             break;
         }
+        return true;
     }
 };

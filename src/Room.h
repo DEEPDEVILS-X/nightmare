@@ -5,13 +5,16 @@
 #include <random>
 #include <cassert>
 
-enum class Screen { Title, Battle, Paused, Reward, Victory, Defeat };
+enum class Screen { Title, Battle, Paused, Reward, LevelUp, Victory, Defeat };
 
 struct Room {
     explicit Room(unsigned seed = std::random_device{}()) : rng(seed) {}
 
-    std::array<Upgrade, 3> offers{};
-    int selected = -1;
+    Experience experience;
+    bool choosing() const { return screen==Screen::Reward || screen==Screen::LevelUp; }
+    const std::vector<Upgrade>& offers() const;
+    void choose(int index);
+    void openLevelUp();
     Screen screen = Screen::Title;
     Player player;
     Combat combat;
@@ -42,6 +45,9 @@ struct Room {
                 bool mouseValid = true, bool useDown = false);
 
 private:
+    Screen afterLevel = Screen::Battle;
+    void openShrine();
+    void awardKills(int count);
     std::mt19937 rng;
     unsigned runSeed = 0;
     Dungeon::Floor map{};

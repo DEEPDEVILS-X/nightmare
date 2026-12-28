@@ -23,6 +23,8 @@ struct Visuals {
     float eventTime = 0;
     void updateEvent(const Room& game,float dt) {
         const Screen screen=game.screen;
+        // A level choice suspends the underlying scene without re-entering it.
+        if (screen==Screen::LevelUp) return;
         if (screen==Screen::Title || floor!=game.floorNumber ||
             (screen==Screen::Battle && lastScreen!=Screen::Battle && lastScreen!=Screen::Paused)) {
             floor=game.floorNumber;
@@ -65,7 +67,7 @@ struct Visuals {
     int look() const { return int(4 * std::sin(time * 1.7f)); }
     void update(const Room& game, int oldHp, Vector2 previous, float dt) {
         updateEvent(game,dt);
-        if (game.screen == Screen::Paused) return;
+        if (game.screen == Screen::Paused || game.choosing()) return;
         if (game.screen == Screen::Battle) updateTrail(game.player,previous,dt);
         else trail = {};
         float distance = Vector2Distance(previous, game.player.position());
@@ -76,8 +78,7 @@ struct Visuals {
         if (game.screen!=Screen::Victory) time += dt;
         hurt = std::max(0.f, hurt - dt);
         if (game.screen == Screen::Battle && game.player.health() < oldHp) hurt = hitFlash;
-        bool closing = game.screen == Screen::Reward ||
-                       game.screen == Screen::Victory;
+        bool closing = game.screen == Screen::Victory;
         open = closing ? std::max(0.f, open - dt * 2.5f) : 1.f;
     }
 };
@@ -320,7 +321,7 @@ void drawRoom(const Room& game) {
     const auto& field = Layout::arena;
     BeginScissorMode(int(field.x), int(field.y), int(field.width), int(field.height));
     BeginMode2D(Layout::camera);
-    UI::roomObject(game.hasStairs() ? Dungeon::Kind::Stairs : game.currentRoom().kind);
+    UI::roomObject(game.hasStairs() ? Dungeon::Kind::Stairs : game.currentRoom().kind,game.currentRoom().claimed);
     Vector2 p = player.position();
     DrawEllipse(int(p.x), int(p.y)+16, 17, 4, Fade(ink,0.72f));
     drawCombat(game.combat);
@@ -333,6 +334,20 @@ void drawRoom(const Room& game) {
 }
 
 void handleInput(Room& game, const Viewport& view) {
+    if (game.choosing()) {
+        // Track E releases while play is frozen. A held key must not reopen a shrine.
+        game.update(0,{},{},false,false,false,false,IsKeyDown(KEY_E));
+        if (IsKeyPressed(KEY_ESCAPE)) game.pauseOrResume();
+        else if (IsKeyPressed(KEY_ONE)) game.choose(0);
+        else if (IsKeyPressed(KEY_TWO)) game.choose(1);
+        else if (IsKeyPressed(KEY_THREE)) game.choose(2);
+        return;
+    }
+    if (game.experience.pending && IsKeyPressed(KEY_L) &&
+        (game.screen==Screen::Battle || game.screen==Screen::Victory)) {
+        game.openLevelUp();
+        return;
+    }
     if (game.screen == Screen::Title || game.screen == Screen::Defeat || game.screen == Screen::Victory) {
         if (IsKeyPressed(KEY_ENTER)) game.start();
         else if (game.screen != Screen::Title && IsKeyPressed(KEY_T)) game.returnToTitle();

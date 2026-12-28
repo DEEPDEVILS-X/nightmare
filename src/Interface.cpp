@@ -102,6 +102,9 @@ void roll(int x,int y,float cooldown,float delay) {
 }
 const char* upgradeLabel(Upgrade choice) {
     switch (choice) {
+    case Upgrade::SwordPower: return TextFormat("SWORD DAMAGE  +%d",levelSword);
+    case Upgrade::ArrowPower: return TextFormat("DAMAGE PER ARROW  +%d",levelArrow);
+    case Upgrade::Vitality: return TextFormat("HP AND MAX HP  +%d",levelHealth);
     case Upgrade::Damage: return TextFormat("BOTH WEAPONS  +%d DMG", damageBonus);
     case Upgrade::Health: return TextFormat("HP AND MAX HP  +%d", healthBonus);
     case Upgrade::Speed: return TextFormat("MOVE SPEED  +%.0f", speedBonus);
@@ -114,7 +117,10 @@ const char* upgradeLabel(Upgrade choice) {
 
 const char* resultText(Upgrade choice, const RunStats& stats) {
     switch (choice) {
+    case Upgrade::SwordPower:
+    case Upgrade::ArrowPower:
     case Upgrade::Damage: return TextFormat("Sword %d    Arrow %d", stats.sword, stats.arrow);
+    case Upgrade::Vitality:
     case Upgrade::Health: return TextFormat("HP %d / %d", stats.hp, stats.maxHp);
     case Upgrade::Speed: return TextFormat("%.0f px/s", stats.speed);
     case Upgrade::Reach: return TextFormat("%.0f px", stats.reach);
@@ -131,19 +137,26 @@ void stats(const RunStats& s) {
 }
 
 void rewards(const Room& game,float eventTime) {
-    center("CHOOSE ONE UPGRADE",135,30);
-    for (int i=0;i<3;++i) {
-        Upgrade choice=game.offers[i];
+    bool level=game.screen==Screen::LevelUp;
+    center(level ? TextFormat("LEVEL UP    %d LEFT",game.experience.pending) : "SHRINE BLESSING",135,28);
+    const auto& choices=game.offers();
+    if (choices.empty()) center("ALL BLESSINGS AT MAX",320,22,gold);
+    for (int i=0;i<int(choices.size());++i) {
+        Upgrade choice=choices[i];
         RunStats preview=game.player.attributes();
-        preview.apply(choice);
+        bool active=preview.apply(choice);
         int y=196+i*112;
         plaque(376,y,528,94,panel);
         plaque(397,y+20,62,52);
-        DrawText(TextFormat("[%d]",i+1),410,y+33,24,mint);
-        DrawText(upgradeLabel(choice),484,y+17,20,bone);
-        DrawText(resultText(choice,preview),484,y+53,20,gold);
+        DrawText(TextFormat("[%d]",i+1),410,y+33,24,active ? mint : shade);
+        DrawText(upgradeLabel(choice),484,y+17,20,active ? bone : shade);
+        DrawText(active ? resultText(choice,preview) : "MAX",484,y+53,18,active ? gold : shade);
+        if (!level) {
+            int k=int(choice);
+            DrawText(TextFormat("%d/%d",preview.stacks[k],shrineLimits[k]),840,y+53,16,brass);
+        }
     }
-    if (game.floorNumber==3 || game.floorNumber==4) {
+    if (!level && (game.floorNumber==3 || game.floorNumber==4)) {
         Shrine::rewardWalls(game.floorNumber,eventTime,game.player.position().x>=playerSpawn.x);
     } else {
         for (int x : {152,1130}) {
@@ -212,7 +225,7 @@ void doors(const Room& game,int look,float time,float eventTime) {
     }
 }
 
-void roomObject(Dungeon::Kind kind) {
+void roomObject(Dungeon::Kind kind,bool claimed) {
     int x=int(playerSpawn.x), y=int(playerSpawn.y);
     if (kind==Dungeon::Kind::Chest) {
         plaque(x-28,y-19,56,38,panel);
@@ -224,7 +237,7 @@ void roomObject(Dungeon::Kind kind) {
         for (int i=-1;i<=1;++i) {
             int top=y-(i==0 ? 24 : 12);
             DrawRectangle(x+i*18-3,top,6,y+14-top,bone);
-            diamond(x+i*18,top-7,5,mint);
+            if (!claimed) diamond(x+i*18,top-7,5,mint);
         }
     } else if (kind==Dungeon::Kind::Stairs) {
         plaque(x-34,y-26,68,52);
@@ -255,9 +268,9 @@ static const char* explorationHint(const Room& game) {
         return TextFormat("[E]  DESCEND TO FLOOR %d",game.floorNumber+1);
     }
     if (game.nearObject()) {
-        bool chest=game.currentRoom().kind==Dungeon::Kind::Chest;
-        if (game.inspecting()) return chest ? "CHEST PREVIEW  -  NO ITEMS YET" : "SHRINE PREVIEW  -  NO BLESSINGS YET";
-        return chest ? "[E]  INSPECT CHEST" : "[E]  INSPECT SHRINE";
+        if (game.currentRoom().kind==Dungeon::Kind::Shrine)
+            return game.currentRoom().claimed ? "SHRINE EXHAUSTED" : "[E]  CHOOSE A BLESSING";
+        return game.inspecting() ? "CHEST PREVIEW  -  NO ITEMS YET" : "[E]  INSPECT CHEST";
     }
     return "APPROACH A DOOR AND PRESS [E]    -    GOLD MARKS THE MAIN PATH";
 }
@@ -282,6 +295,17 @@ void hud(const Room& game) {
     plaque(int(bag.x),int(bag.y),int(bag.width),int(bag.height));
     DrawText("POTIONS     --",int(bag.x)+24,int(bag.y)+12,18,brass);
 
+    const auto& xp=game.experience;
+    const auto meter=Layout::experience;
+    x=int(meter.x); y=int(meter.y);
+    plaque(x,y,int(meter.width),int(meter.height));
+    DrawText(TextFormat("LV %d",xp.level),x+12,y+10,17,bone);
+    DrawText(TextFormat("XP %d/%d",xp.xp,xp.required()),x+82,y+10,15,gold);
+    DrawRectangle(x+12,y+33,180,7,shade);
+    DrawRectangle(x+12,y+33,180*xp.xp/xp.required(),7,mint);
+    DrawText(xp.pending ? TextFormat("[L]  UPGRADE x%d",xp.pending) : "DEFEAT FOES FOR XP",
+             x+12,y+48,14,xp.pending ? mint : brass);
+
     const auto status=Layout::status;
     x=int(status.x); y=int(status.y);
     plaque(x,y,int(status.width),int(status.height));
@@ -297,7 +321,7 @@ void hud(const Room& game) {
     const Boss* boss=game.liveBoss();
     const char* goal=game.hasStairs() ? "DESCEND" : "EXPLORE";
     if (game.locked()) goal=boss ? "SLAY THE WATCHER" : "CLEAR THE ROOM";
-    if (game.screen==Screen::Reward) goal="PICK AN UPGRADE";
+    if (game.choosing()) goal="PICK AN UPGRADE";
     if (game.screen==Screen::Victory) goal="VICTORY";
     if (game.screen==Screen::Defeat) goal="DEFEAT";
     int size=16;
@@ -312,7 +336,10 @@ void hud(const Room& game) {
         DrawText("RMB  ROLL   ESC  PAUSE",938,696,16,mint);
     } else if (game.screen==Screen::Battle) {
         center(explorationHint(game),694,18,mint);
-    } else if (game.screen==Screen::Reward) center("[1]   [2]   [3]    CHOOSE",694,18,mint);
+    } else if (game.choosing()) {
+        constexpr const char* keys[]={"","[1]","[1]  [2]","[1]  [2]  [3]"};
+        center(TextFormat("%s    ESC  CLOSE",keys[game.offers().size()]),694,18,mint);
+    }
 }
 
 void overlay(const Room& game,float time,float open,int look) {
@@ -324,7 +351,7 @@ void overlay(const Room& game,float time,float open,int look) {
         rule(380,216);
         prompt("ESC  TO RESUME",412,320);
         stats(game.player.attributes());
-    } else if (game.screen==Screen::Reward) {
+    } else if (game.choosing()) {
         rewards(game,time);
     } else {
         bool lost=game.screen==Screen::Defeat;

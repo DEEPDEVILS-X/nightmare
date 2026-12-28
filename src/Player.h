@@ -15,7 +15,7 @@ public:
     Vector2 facing() const { return aim; }
     int health() const { return stats.hp; }
     const RunStats& attributes() const { return stats; }
-    void upgrade(Upgrade choice) { stats.apply(choice); }
+    bool upgrade(Upgrade choice) { return stats.apply(choice); }
     float cooldown() const { return cooldownLeft; }
     bool rolling() const { return rollLeft > 0; }
     bool isInvincible() const { return rolling() || protection > 0; }
