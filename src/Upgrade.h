@@ -4,7 +4,8 @@
 #include <algorithm>
 
 enum class Upgrade { Damage, Health, Speed, Reach, Spread, Roll, SwordPower, ArrowPower, Vitality,
-                     Potion, Whetstone, Frenzy, Heart, Crystal, Scythe, Crossbow };
+                     Potion, Whetstone, Frenzy, Heart, Crystal, Scythe, Crossbow,
+                     HeavyBlade, Contract, FrozenTime, Seal, ThousandEyes, Sacrifice };
 
 // In enum order. Only the six shrine blessings have stack limits.
 constexpr std::array<int,6> shrineLimits{3,4,3,3,2,4};
@@ -41,6 +42,7 @@ struct RunStats {
     int potions = Balance::startingPotions;
     int whetstones = 0;
     int frenzyRooms = 0;
+    bool contract=false, frozenTime=false, seal=false, sacrifice=false;
 
     bool drink() {
         if (hp<=0 || hp>=maxHp || potions<=0) return false;
@@ -51,6 +53,7 @@ struct RunStats {
 
     void onClear() {
         if (frenzyRooms>0) --frenzyRooms;
+        if (contract && hp>0) hp=std::min(maxHp,hp+Balance::contractHeal);
     }
 
     bool equip(WeaponId id) {
@@ -66,6 +69,7 @@ struct RunStats {
         auto result = baseWeapon(id);
         int permanent = whetstones*whetstoneDamage + stacks[int(Upgrade::Damage)]*damageBonus;
         permanent += result.ranged() ? rangedBonus : meleeBonus;
+        if (sacrifice) permanent+=sacrificeDamage;
         result.damage += permanent + (frenzyRooms>0 ? frenzyDamage : 0);
         if (result.ranged())
             result.arrows = std::min(maxArrows,result.arrows + stacks[int(Upgrade::Spread)]);
@@ -84,6 +88,26 @@ struct RunStats {
         }
         using namespace Balance;
         switch (choice) {
+        case Upgrade::HeavyBlade: return equip(WeaponId::HeavyBlade);
+        case Upgrade::ThousandEyes: return equip(WeaponId::ThousandEyes);
+        case Upgrade::Contract:
+            if (contract) return false;
+            contract=true;
+            break;
+        case Upgrade::FrozenTime:
+            if (frozenTime) return false;
+            frozenTime=true;
+            break;
+        case Upgrade::Seal:
+            if (seal) return false;
+            seal=true;
+            break;
+        case Upgrade::Sacrifice:
+            if (sacrifice || maxHp<=sacrificeCost) return false;
+            sacrifice=true;
+            maxHp-=sacrificeCost;
+            hp=std::min(hp,maxHp);
+            break;
         case Upgrade::Scythe: return equip(WeaponId::Scythe);
         case Upgrade::Crossbow: return equip(WeaponId::Crossbow);
         case Upgrade::Potion:

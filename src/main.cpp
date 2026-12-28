@@ -153,25 +153,41 @@ void drawWarning(const Enemy& enemy) {
         DrawLineEx(a,b,thickness,color);
     };
     Vector2 p = enemy.center;
-    bool strike = !enemy.ranged && enemy.phase == Phase::Recover && enemy.timer > meleeRecovery - 0.10f;
-    if (enemy.phase == Phase::Windup || strike) {
-        float angle = std::atan2(enemy.aim.y,enemy.aim.x)*RAD2DEG;
+    auto sweep=[&](Vector2 direction,bool strike) {
+        float angle=std::atan2(direction.y,direction.x)*RAD2DEG;
         float start = angle-meleeAngle/2, end = angle+meleeAngle/2;
         if (strike) DrawCircleSector(p,meleeRange,start,end,32,Fade(fire,0.82f));
         DrawRing(p,meleeRange-6,meleeRange+2,start,end,32,ink);
         DrawRing(p,meleeRange-4,meleeRange,start,end,32,fire);
         for (float a : {start,end})
             border(p,Vector2Add(p,Vector2Rotate({meleeRange,0},a*DEG2RAD)),3,ember);
-    }
-    if (enemy.phase == Phase::Track || enemy.phase == Phase::Locked) {
-        bool locked = enemy.phase == Phase::Locked;
-        Vector2 offset{-enemy.aim.y*shotRadius,enemy.aim.x*shotRadius};
+    };
+    if (enemy.strikeLeft>0) sweep(enemy.strikeAim,true);
+    if (enemy.phase==Phase::Windup) sweep(enemy.aim,false);
+    if (enemy.phase!=Phase::Track && enemy.phase!=Phase::Locked) return;
+    bool locked=enemy.phase==Phase::Locked;
+    for (int i=0;i<enemy.shotCount;++i) {
+        Vector2 direction=enemy.shotDirection(i);
+        if (enemy.elite) {
+            // One centerline per projectile. The translucent band covers its diameter.
+            Vector2 end=Vector2Add(p,Vector2Scale(direction,room.width+room.height));
+            if (locked) {
+                DrawLineEx(p,end,shotRadius*2,Fade(fire,.32f));
+                border(p,end,3,fire);
+            } else {
+                for (int d=24;d<room.width+room.height;d+=30)
+                    border(Vector2Add(p,Vector2Scale(direction,float(d))),
+                           Vector2Add(p,Vector2Scale(direction,float(d+15))),2,ember);
+            }
+            continue;
+        }
+        Vector2 offset{-direction.y*shotRadius,direction.x*shotRadius};
         for (float sign : {-1.f,1.f}) {
-            Vector2 edge = Vector2Add(p,Vector2Scale(offset,sign));
-            if (locked) border(edge,Vector2Add(edge,Vector2Scale(enemy.aim,room.width+room.height)),3,fire);
+            Vector2 edge=Vector2Add(p,Vector2Scale(offset,sign));
+            if (locked) border(edge,Vector2Add(edge,Vector2Scale(direction,room.width+room.height)),3,fire);
             else for (int d=24;d<room.width+room.height;d+=30)
-                border(Vector2Add(edge,Vector2Scale(enemy.aim,float(d))),
-                           Vector2Add(edge,Vector2Scale(enemy.aim,float(d+15))),2,ember);
+                border(Vector2Add(edge,Vector2Scale(direction,float(d))),
+                       Vector2Add(edge,Vector2Scale(direction,float(d+15))),2,ember);
         }
     }
 }
@@ -293,7 +309,7 @@ void drawCombat(const Combat& combat) {
 // Keep numbers and bars readable at canvas resolution.
 void drawEnemyHealth(const Combat& combat) {
     for (const auto& enemy : combat.enemies) {
-        if (dynamic_cast<const Boss*>(enemy.get())) continue;
+        if (enemy->elite || dynamic_cast<const Boss*>(enemy.get())) continue;
         Vector2 p = GetWorldToScreen2D(enemy->center, Layout::camera);
         Color color = enemy->ranged ? Color{207,153,255,255} : Color{250,114,88,255};
         int x = std::clamp(int(p.x),int(Layout::arena.x)+36,int(Layout::arena.x+Layout::arena.width)-36);
@@ -301,7 +317,7 @@ void drawEnemyHealth(const Combat& combat) {
         if (y < Layout::arena.y+22) y = int(p.y)+39;
         y = std::clamp(y,int(Layout::arena.y)+20,int(Layout::arena.y+Layout::arena.height)-7);
         DrawRectangle(x-35,y-2,70,9,ink);
-        DrawRectangle(x-33,y,66*enemy->hp/enemyHealth,5,color);
+        DrawRectangle(x-33,y,66*enemy->hp/enemy->maxHp,5,color);
         const char* hp = TextFormat("%d",enemy->hp);
         int half = MeasureText(hp,16)/2;
         DrawRectangle(x-half-4,y-20,half*2+8,18,ink);
@@ -323,7 +339,7 @@ void drawRoom(const Room& game) {
     const auto& field = Layout::arena;
     BeginScissorMode(int(field.x), int(field.y), int(field.width), int(field.height));
     BeginMode2D(Layout::camera);
-    UI::roomObject(game.hasStairs() ? Dungeon::Kind::Stairs : game.currentRoom().kind,game.currentRoom().claimed);
+    UI::roomObject(game.hasStairs() ? Dungeon::Kind::Stairs : game.currentRoom().objectKind(),game.currentRoom().claimed);
     Vector2 p = player.position();
     DrawEllipse(int(p.x), int(p.y)+16, 17, 4, Fade(ink,0.72f));
     drawCombat(game.combat);
@@ -357,7 +373,10 @@ void handleInput(Room& game, const Viewport& view, Menu& menu) {
         else if (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_RIGHT)) menu.act(game,MenuAction::Language);
 #ifndef NDEBUG
         else if (game.screen==Screen::Title && !menu.settings) {
-            if (IsKeyPressed(KEY_F5)) game.testBoss(5);
+            if (IsKeyPressed(KEY_F4)) game.testElite(4);
+            else if (IsKeyPressed(KEY_F6)) game.testElite(6);
+            else if (IsKeyPressed(KEY_F8)) game.testElite(8);
+            else if (IsKeyPressed(KEY_F5)) game.testBoss(5);
             else if (IsKeyPressed(KEY_F10)) game.testBoss(10);
             if (game.screen!=Screen::Title) menu.selected=0;
         }

@@ -18,27 +18,43 @@ void Enemy::face(Vector2 point) {
     if (Vector2LengthSqr(offset) > 0) aim = Vector2Normalize(offset);
 }
 
+bool Enemy::approach(float dt, Vector2 target) {
+    face(target);
+    float distance=Vector2Distance(target,center);
+    if (distance<=stopDistance+.001f) return true;
+    float step=std::min(chaseSpeed*dt,distance-stopDistance);
+    center=clampCenter(Vector2Add(center,Vector2Scale(aim,step)),hitRadius);
+    return false;
+}
+
+void Enemy::strike(Player& player,int damage) {
+    strikeAim=aim;
+    strikeLeft=.10f;
+    Vector2 offset=Vector2Subtract(player.position(),center);
+    float distance=Vector2Length(offset);
+    if (distance<=meleeRange &&
+        Vector2DotProduct(aim,offset)>=distance*std::cos(meleeAngle*.5f*DEG2RAD))
+        player.takeHit(damage);
+}
+
+Vector2 Enemy::shotDirection(int index) const {
+    return Vector2Rotate(aim,(index-(shotCount-1)*.5f)*fanSpacing*DEG2RAD);
+}
+
+void Enemy::fire(std::vector<Shot>& shots,int damage) const {
+    for (int i=0;i<shotCount;++i) shots.push_back({center,shotDirection(i),damage});
+}
+
 void Chaser::update(float dt, Player& player, std::vector<Shot>&) {
     timer -= dt;
     if (phase == Phase::Recover && timer <= 0.000001f) phase = Phase::Chase;
-    Vector2 offset = Vector2Subtract(player.position(), center);
-    float distance = Vector2Length(offset);
-    if (phase == Phase::Chase) {
-        face(player.position());
-        if (distance > stopDistance + 0.001f) {
-            float step = std::min(chaseSpeed * dt, distance - stopDistance);
-            center = clampCenter(Vector2Add(center, Vector2Scale(aim, step)), hitRadius);
-        } else {
-            phase = Phase::Windup;
-            timer = windup;
-        }
+    if (phase == Phase::Chase && approach(dt,player.position())) {
+        phase=Phase::Windup;
+        timer=windup;
     } else if (phase == Phase::Windup && timer <= 0.000001f) {
-        if (distance <= meleeRange &&
-            Vector2DotProduct(aim, offset) >= distance * std::cos(meleeAngle * 0.5f * DEG2RAD)) {
-            player.takeHit();
-        }
-        phase = Phase::Recover;
-        timer = meleeRecovery;
+        strike(player,enemyDamage);
+        phase=Phase::Recover;
+        timer=meleeRecovery;
     }
 }
 
@@ -50,7 +66,7 @@ void Shooter::update(float dt, Player& player, std::vector<Shot>& shots) {
         phase = Phase::Locked;
         timer = lockTime;
     } else if (phase == Phase::Locked) {
-        shots.push_back({center, aim});
+        fire(shots,enemyDamage);
         phase = Phase::Recover;
         timer = shotRecovery;
     } else {
@@ -60,9 +76,70 @@ void Shooter::update(float dt, Player& player, std::vector<Shot>& shots) {
     }
 }
 
+Elite::Elite(Vector2 spawn,Type kind)
+    : Enemy(spawn,kind==Type::Eye,kind==Type::Hound ? hound.hp :
+            kind==Type::Eye ? invertedEye.hp : executioner.hp), type(kind) {
+    elite=true;
+    if (type==Type::Eye) shotCount=3;
+    if (type==Type::Executioner) {
+        shotCount=5;
+        timer=executionChase;
+    }
+}
+
+void Elite::update(float dt, Player& player, std::vector<Shot>& shots) {
+    timer-=dt;
+    constexpr float epsilon=.000001f;
+    if (phase==Phase::Chase) {
+        // A kited executioner still finishes its sweep and switches to shots.
+        if (approach(dt,player.position()) || (type==Type::Executioner && timer<=epsilon)) {
+            phase=Phase::Windup;
+            timer=windup;
+        }
+        return;
+    }
+    if (phase==Phase::Track) face(player.position());
+    if (timer>epsilon) return;
+    switch (phase) {
+    case Phase::Windup:
+        strike(player,type==Type::Hound ? hound.damage : executioner.damage);
+        if (type==Type::Hound && !secondSwing) {
+            secondSwing=true;
+            face(player.position());
+            timer=secondWindup;
+            return;
+        }
+        secondSwing=false;
+        nextVolley=type==Type::Executioner;
+        phase=Phase::Recover;
+        timer=nextVolley ? executionPause : meleeRecovery;
+        break;
+    case Phase::Track:
+        phase=Phase::Locked;
+        timer=lockTime;
+        break;
+    case Phase::Locked:
+        fire(shots,type==Type::Eye ? invertedEye.damage : executioner.damage);
+        nextVolley=false;
+        phase=Phase::Recover;
+        timer=type==Type::Eye ? shotRecovery : executionPause;
+        break;
+    case Phase::Recover:
+        if (type==Type::Eye || nextVolley) {
+            face(player.position());
+            phase=Phase::Track;
+            timer=trackTime;
+        } else {
+            phase=Phase::Chase;
+            timer=executionChase;
+        }
+        break;
+    case Phase::Chase: break;
+    }
+}
+
 Boss::Boss(Vector2 playerPosition, Vector2 spawn, int health)
-    : Enemy(spawn, false), maxHp(health) {
-    hp = maxHp;
+    : Enemy(spawn, false, health) {
     hitRadius = bossRadius;
     lockDash(playerPosition);
 }

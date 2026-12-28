@@ -34,7 +34,7 @@ View project(const Dungeon::Floor& floor, int currentId, Vector2 position, Vecto
         Cell cell{p, r.visited, r.visited && r.cleared, r.visited && r.claimed, std::nullopt};
         if (r.visited || (r.kind==Dungeon::Kind::Elite &&
             std::find(here.neighbors.begin(),here.neighbors.end(),r.id)!=here.neighbors.end()))
-            cell.icon = r.kind;
+            cell.icon = r.objectKind();
         if (r.kind==Dungeon::Kind::Boss && r.cleared && floor.number==5)
             cell.icon = Dungeon::Kind::Stairs;
         view.cells.push_back(cell);

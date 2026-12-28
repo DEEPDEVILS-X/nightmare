@@ -45,7 +45,7 @@ void visit(Room& g, Totals& totals, bool full) {
         check(count>=(n<=2 ? 1 : 2) && count<=(n<=2 ? 2 : n<=5 ? 3 : 4),"ordinary count");
     } else if (r.kind==Kind::Elite) {
         ++totals.elites;
-        check((n==4 || n==6 || n==8) && count==2,"temporary elite");
+        check((n==4 || n==6 || n==8) && count==1 && g.combat.enemies[0]->elite,"single elite");
     } else if (r.kind==Kind::Boss) {
         ++totals.bosses;
         check((n==5 || n==10) && count==1 && !g.hasStairs(),"boss room");
@@ -100,6 +100,13 @@ void visit(Room& g, Totals& totals, bool full) {
             return;
         }
         check(g.screen==Screen::Battle,"keep exploring after combat");
+        if (r.kind==Kind::Elite) {
+            g.player.enterRoom(Balance::playerSpawn,false);
+            tick(g,true);
+            check(g.choosing() && g.offers().size()==2,"elite offers");
+            g.choose(0);
+            check(r.claimed && g.screen==Screen::Battle,"elite claimed");
+        }
     }
 
     // Finish branches first so the final fight really is the last room.
@@ -181,6 +188,65 @@ void descend(Room& g, bool full) {
     }
 }
 
+#ifndef NDEBUG
+void eliteRoom(int floor,int option) {
+    Room g(77);
+    g.testElite(floor);
+    const auto& r=g.currentRoom();
+    const int rooms=g.roomCount();
+    check(r.kind==Kind::Elite && g.locked() && g.combat.enemies.size()==1,"debug elite spawn");
+    check(!g.nearObject() && r.chestOffers.empty() && r.shrineOffers.empty(),"no early reward");
+    auto& enemy=*g.combat.enemies.front();
+    check(enemy.elite && enemy.hp==enemy.maxHp && enemy.hp==(floor==4 ? 240 : floor==6 ? 300 : 420),"elite hp");
+    for (int i=0;i<16;++i) tick(g,false,{},.05f);
+    g.player.takeHit(25);
+    enemy.takeDamage(999);
+    tick(g);
+    check(g.kills==1 && g.experience.xp==30 && !g.locked() && r.cleared && !r.claimed,"one kill");
+    check(g.roomCount()==rooms && g.nearObject() && g.combat.shots.empty(),"reward in same room");
+    auto kind=floor==6 ? Kind::Shrine : Kind::Chest;
+    check(Minimap::build(g).cells.at(r.id).icon==kind,"reward icon");
+    tick(g,true);
+    using U=Upgrade;
+    const std::vector<U> expected=floor==4 ? std::vector<U>{U::HeavyBlade,U::Contract} :
+                                  floor==6 ? std::vector<U>{U::FrozenTime,U::Seal} :
+                                             std::vector<U>{U::ThousandEyes,U::Sacrifice};
+    check(g.screen==(floor==6 ? Screen::Reward : Screen::Chest) && g.offers()==expected,"fixed offers");
+    g.choose(2);
+    check(!r.claimed && g.choosing(),"no third choice");
+    g.pauseOrResume();
+    int parent=*std::max_element(r.neighbors.begin(),r.neighbors.end());
+    go(g,parent);
+    for (auto& e:g.combat.enemies) e->takeDamage(999);
+    tick(g);
+    while (g.screen==Screen::LevelUp) g.choose(0);
+    int kills=g.kills;
+    auto revisit=[&] {
+        go(g,r.id);
+        check(!g.locked() && g.combat.enemies.empty() && g.kills==kills,"no elite respawn");
+        g.player.enterRoom(Balance::playerSpawn,false);
+        tick(g);
+        tick(g,true);
+    };
+    revisit();
+    check(g.choosing() && g.offers()==expected && !r.claimed,"preserved offers");
+    const auto& stats=g.player.attributes();
+    check(!stats.contract && !stats.frozenTime && !stats.seal && !stats.sacrifice &&
+          stats.meleeId==WeaponId::Rapier && stats.rangedId==WeaponId::BoneBow,"not auto granted");
+    g.choose(option);
+    g.choose(1-option);
+    check(g.screen==Screen::Battle && r.claimed && stats.hp==75,"one choice and no retrospective heal");
+    if (floor==4) check((stats.meleeId==WeaponId::HeavyBlade)==(option==0) && stats.contract==(option==1),"jaw chest");
+    if (floor==6) check(stats.frozenTime==(option==0) && stats.seal==(option==1),"inverted shrine");
+    if (floor==8) check((stats.rangedId==WeaponId::ThousandEyes)==(option==0) && stats.sacrifice==(option==1),"sealed chest");
+    go(g,parent);
+    revisit();
+    check(g.screen==Screen::Battle && stats.hp==75 && Minimap::build(g).cells.at(r.id).claimed,"claimed stays empty");
+    g.start();
+    check(!stats.contract && !stats.frozenTime && !stats.seal && !stats.sacrifice && stats.maxHp==100,"restart clears buffs");
+}
+#endif
+
 void run(bool full) {
     Room g(123);
     g.start();
@@ -207,6 +273,7 @@ int main() {
         run(false);
         run(true);
 #ifndef NDEBUG
+        for (int floor : {4,6,8}) for (int i=0;i<2;++i) eliteRoom(floor,i);
         Room g(7);
         g.testBoss(10);
         for (int i=0;i<16;++i) tick(g,false,{},.05f);

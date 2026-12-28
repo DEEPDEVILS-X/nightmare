@@ -16,6 +16,18 @@ void Room::start() {
 }
 
 #ifndef NDEBUG
+void Room::testElite(int number) {
+    assert(number==4 || number==6 || number==8);
+    beginRun(number);
+    for (const auto& r : map.rooms) {
+        if (r.kind==Dungeon::Kind::Elite) {
+            enterRoom(r.id,playerSpawn);
+            return;
+        }
+    }
+    assert(false);
+}
+
 void Room::testBoss(int number) {
     assert(number==5 || number==floorCount);
     beginRun(number);
@@ -29,7 +41,7 @@ void Room::beginRun(int number) {
     kills = 0;
     useHeld = false;
     runSeed = rng();
-    loadFloor(number, number!=1);
+    loadFloor(number, number==5 || number==floorCount);
 }
 
 void Room::loadFloor(int number, bool atBoss) {
@@ -101,7 +113,7 @@ int Room::nearbyDoor() const {
 
 bool Room::nearObject() const {
     if (!exploring()) return false;
-    auto kind = currentRoom().kind;
+    auto kind = currentRoom().objectKind();
     return (kind == Dungeon::Kind::Chest || kind == Dungeon::Kind::Shrine || hasStairs()) &&
            Vector2Distance(player.position(), playerSpawn) <= objectReach;
 }
@@ -116,7 +128,7 @@ bool Room::interact() {
     }
     if (nearObject() && hasStairs()) {
         bool unclaimed = std::any_of(map.rooms.begin(),map.rooms.end(),[](const Dungeon::Room& r) {
-            return (r.kind==Dungeon::Kind::Chest || r.kind==Dungeon::Kind::Shrine) && !r.claimed;
+            return (r.objectKind()==Dungeon::Kind::Chest || r.objectKind()==Dungeon::Kind::Shrine) && !r.claimed;
         });
         if (!confirmStairs && (unclaimed || pendingElite())) confirmStairs = true;
         else {
@@ -125,11 +137,11 @@ bool Room::interact() {
         }
         return true;
     }
-    if (nearObject() && currentRoom().kind==Dungeon::Kind::Shrine) {
+    if (nearObject() && currentRoom().objectKind()==Dungeon::Kind::Shrine) {
         openShrine();
         return true;
     }
-    if (nearObject() && currentRoom().kind==Dungeon::Kind::Chest) {
+    if (nearObject() && currentRoom().objectKind()==Dungeon::Kind::Chest) {
         openChest();
         return true;
     }
@@ -157,15 +169,17 @@ void Room::enterRoom(int id, Vector2 spawn) {
     if (kind==Kind::Boss) {
         int health = floorNumber==floorCount ? finalBossHealth : bossHealth;
         combat.enemies.push_back(std::make_unique<Boss>(spawn,points[0],health));
+    } else if (kind==Kind::Elite) {
+        assert(floorNumber==4 || floorNumber==6 || floorNumber==8);
+        auto type=floorNumber==4 ? Elite::Type::Hound :
+                  floorNumber==6 ? Elite::Type::Eye : Elite::Type::Executioner;
+        combat.enemies.push_back(std::make_unique<Elite>(points[0],type));
     } else {
-        Encounter group = temporaryElite;
-        if (kind==Kind::Battle) {
-            int index = 0;
-            for (int i=0; i<id; ++i)
-                if (map.rooms[i].kind==Kind::Battle) ++index;
-            assert(index<6);
-            group = battles[floorNumber-1][index];
-        }
+        int index=0;
+        for (int i=0;i<id;++i)
+            if (map.rooms[i].kind==Kind::Battle) ++index;
+        assert(index<6);
+        Encounter group=battles[floorNumber-1][index];
         int count = group.chasers + group.shooters;
         assert(count>0 && count<=int(points.size()) && group.shooters<=2);
         for (int i=0; i<group.chasers; ++i)
@@ -182,6 +196,11 @@ void Room::finishEncounter() {
     auto& cleared = map.rooms[roomId];
     cleared.cleared = true;
     player.onClear();
+    if (cleared.kind==Dungeon::Kind::Elite) {
+        if (floorNumber==4) cleared.chestOffers={Upgrade::HeavyBlade,Upgrade::Contract};
+        if (floorNumber==6) cleared.shrineOffers={Upgrade::FrozenTime,Upgrade::Seal};
+        if (floorNumber==8) cleared.chestOffers={Upgrade::ThousandEyes,Upgrade::Sacrifice};
+    }
     encounterActive = false;
     combat.shots.clear();
     combat.arrows.clear();

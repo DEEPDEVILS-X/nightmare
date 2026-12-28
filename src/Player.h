@@ -17,7 +17,8 @@ public:
     const RunStats& attributes() const { return stats; }
     bool upgrade(Upgrade choice) { return stats.apply(choice); }
     void drinkPotion() { if (!rolling()) stats.drink(); }
-    void onClear() { stats.onClear(); }
+    void onClear() { shield=false; stats.onClear(); }
+    bool shieldReady() const { return shield; }
     float cooldown() const { return cooldownLeft; }
     bool rolling() const { return rollLeft > 0; }
     bool isInvincible() const { return rolling() || protection > 0; }
@@ -32,6 +33,7 @@ private:
     Vector2 aim{1, 0};
     Vector2 rollDirection{};
     RunStats stats;
+    bool shield=false;
     float rollLeft = 0;
     float protection = 0;
     float cooldownLeft = 0;

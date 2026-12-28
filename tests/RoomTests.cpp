@@ -20,6 +20,104 @@ bool overlaps(Rectangle a, Rectangle b) {
            a.y < b.y+b.height && b.y < a.y+a.height;
 }
 
+void eliteAttacks() {
+    Player p;
+    std::vector<Shot> shots;
+    Elite dog({500,420},Elite::Type::Hound);
+    dog.update(0,p,shots);
+    check(dog.phase==Phase::Windup && dog.aim.x==1,"first lock");
+    p.enterRoom({500,480},false);
+    dog.update(windup,p,shots);
+    check(dog.phase==Phase::Windup && dog.timer==.55f && dog.strikeAim.x==1 &&
+          dog.aim.y==1 && p.health()==100,"separate second lock");
+    dog.update(.54f,p,shots);
+    check(p.health()==100,"no early second hit");
+    dog.update(.01f,p,shots);
+    check(p.health()==88 && dog.phase==Phase::Recover && shots.empty(),"second swing damage");
+
+    for (bool last : {false,true}) {
+        Player target;
+        Elite e({500,420},last ? Elite::Type::Executioner : Elite::Type::Eye);
+        shots.clear();
+        if (last) {
+            e.update(0,target,shots);
+            check(e.phase==Phase::Windup,"sweep first");
+            e.update(windup,target,shots);
+            check(target.health()==85 && e.phase==Phase::Recover && e.timer==1 && shots.empty(),"sweep then pause");
+            e.update(.99f,target,shots);
+            check(e.phase==Phase::Recover && shots.empty(),"full pause");
+            e.update(.01f,target,shots);
+        }
+        check(e.phase==Phase::Track,"track before fan");
+        e.update(trackTime,target,shots);
+        check(e.phase==Phase::Locked && shots.empty(),"no early volley");
+        target.enterRoom({500,500},false);
+        int n=last ? 5 : 3;
+        std::vector<Vector2> warnings;
+        for (int i=0;i<n;++i) warnings.push_back(e.shotDirection(i));
+        e.update(lockTime,target,shots);
+        check(int(shots.size())==n && e.phase==Phase::Recover,"volley size");
+        for (int i=0;i<int(shots.size());++i) {
+            Vector2 expected=Vector2Rotate({1,0},(i-n/2)*18*DEG2RAD);
+            check(Vector2Distance(warnings.at(i),shots[i].direction)<.001f &&
+                  Vector2Distance(expected,shots[i].direction)<.001f &&
+                  shots[i].damage==(last ? 15 : 13),"locked warning equals projectile");
+        }
+        if (last) {
+            check(e.timer==1,"pause after volley");
+            e.update(1,target,shots);
+            check(e.phase==Phase::Chase,"returns to melee");
+            e.update(.05f,target,shots);
+            target.enterRoom({500,470},false);
+            e.update(.05f,target,shots);
+            check(e.phase==Phase::Windup && shots.size()==5,"no simultaneous attacks");
+        }
+    }
+}
+
+void eliteBuffs() {
+    Player p;
+    p.upgrade(Upgrade::Seal);
+    p.enterRoom(playerSpawn,true);
+    p.takeHit();
+    check(p.shieldReady() && p.health()==100,"entry immunity keeps shield");
+    for (int i=0;i<16;++i) p.update(.05f,{},{},false);
+    p.update(.01f,{},{},true);
+    p.takeHit();
+    check(p.shieldReady() && p.health()==100,"rolling keeps shield");
+    for (int i=0;i<4;++i) p.update(.05f,{},{},false);
+    p.takeHit(15);
+    p.takeHit(15);
+    check(!p.shieldReady() && p.isInvincible() && p.health()==100,"block starts hurt immunity");
+    for (int i=0;i<11;++i) p.update(.05f,{},{},false);
+    p.takeHit(15);
+    check(p.health()==85,"second valid hit hurts");
+    p.enterRoom(playerSpawn,false);
+    check(!p.shieldReady(),"safe room no shield");
+    p.enterRoom(playerSpawn,true);
+    check(p.shieldReady(),"shield renewed");
+    p.upgrade(Upgrade::Contract);
+    p.onClear();
+    check(!p.shieldReady() && p.health()==95,"clear heals and resets shield");
+    p.enterRoom(playerSpawn,true);
+    p.onClear();
+    check(p.health()==100,"heal capped");
+    p.upgrade(Upgrade::Sacrifice);
+    check(p.health()==85 && p.attributes().maxHp==85 && p.attributes().melee().damage==45 &&
+          p.attributes().ranged().damage==33,"sacrifice cap and damage");
+    p.upgrade(Upgrade::HeavyBlade);
+    check(p.attributes().melee().damage==73 && !p.upgrade(Upgrade::Sacrifice),"sacrifice once across swaps");
+
+    Player roller;
+    for (int i=0;i<4;++i) roller.upgrade(Upgrade::Roll);
+    roller.upgrade(Upgrade::FrozenTime);
+    for (int i=0;i<23;++i) roller.update(.01f,{},{900,420},i==0);
+    check(roller.isInvincible() && std::abs(roller.position().x-698)<.001f,"extended roll still invincible");
+    roller.update(.01f,{},{900,420},false);
+    check(!roller.isInvincible() && std::abs(roller.position().x-704)<.001f &&
+          std::abs(roller.cooldown()-.36f)<.001f,"B06 + B08 duration, distance and cooldown");
+}
+
 void layoutTests() {
     constexpr auto field=Layout::arena;
     static_assert(room.width == 1120 && room.height == 840);
@@ -98,6 +196,8 @@ void movementTests() {
 }
 
 int main() {
+    eliteAttacks();
+    eliteBuffs();
     layoutTests();
     floorTests();
     movementTests();

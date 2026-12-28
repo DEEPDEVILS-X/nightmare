@@ -6,6 +6,7 @@ void Player::enterRoom(Vector2 spawn, bool newBattle) {
     center = spawn;
     rollDirection = {};
     rollLeft = 0;
+    shield=newBattle && stats.seal;
     if (newBattle) protection = Balance::entryProtection;
 }
 
@@ -15,7 +16,9 @@ void Player::attack(Combat& combat) {
 
 void Player::takeHit(int damage) {
     if (isInvincible() || stats.hp == 0) return;
-    stats.hp = std::max(0, stats.hp - damage);
+    if (damage<=0) return;
+    if (shield) shield=false;
+    else stats.hp = std::max(0, stats.hp - damage);
     protection = Balance::hurtProtection;
 }
 
@@ -38,13 +41,13 @@ void Player::update(float dt, Vector2 movement, Vector2 mouse, bool rollPressed,
     movement = Vector2Normalize(movement);
     if (rollPressed && cooldownLeft <= 0) {
         rollDirection = Vector2LengthSqr(movement) > 0 ? movement : aim;
-        rollLeft = rollDuration;
+        rollLeft = stats.frozenTime ? extendedRollDuration : rollDuration;
         cooldownLeft = stats.rollDelay;
     }
 
     // A roll can finish partway through a frame. Walk for the remaining time.
     const float rolling = std::min(dt, rollLeft);
-    move(rollDirection, rollSpeed * rolling);
+    move(rollDirection, (stats.frozenTime ? extendedRollSpeed : rollSpeed) * rolling);
     move(movement, stats.speed * (dt - rolling));
     // Ignore rounding errors smaller than a microsecond at the end of a timer.
     constexpr float epsilon = 0.000001f;

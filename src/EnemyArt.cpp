@@ -95,6 +95,16 @@ void floatingEye(const Enemy& e) {
 } // namespace
 
 void drawCreature(const Enemy& e) {
+    if (e.elite) {
+        DrawRing(e.center,e.hitRadius+1,e.hitRadius+6,0,360,32,ink);
+        DrawRing(e.center,e.hitRadius+2,e.hitRadius+5,0,360,32,ivory);
+        int x=int(e.center.x),y=int(e.center.y)-35;
+        DrawRectangle(x-14,y,28,5,root);
+        for (int i=-1;i<=1;++i) {
+            DrawRectangle(x+11*i-3,y-9,6,12,ivory);
+            DrawRectangle(x+14*i-2,y-13,4,6,ivory);
+        }
+    }
     if (e.ranged) floatingEye(e);
     else crawler(e);
 }

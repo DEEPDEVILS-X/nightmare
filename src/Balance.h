@@ -51,7 +51,16 @@ constexpr Encounter battles[10][6] = {
     {{2,1},{2,2},{1,2},{2,2},{1,1},{3,1}},
     {{2,2},{1,2},{2,1},{2,2},{3,1},{2,2}}
 };
-constexpr Encounter temporaryElite{1,1};
+struct EliteStats { int hp, damage; };
+constexpr EliteStats hound{240,12}, invertedEye{300,13}, executioner{420,15};
+constexpr float secondWindup=.55f;
+constexpr float fanSpacing=18;
+constexpr float executionPause=1;
+constexpr float executionChase=1;
+constexpr int contractHeal=10;
+constexpr float extendedRollDuration=.24f;
+constexpr float extendedRollSpeed=600;
+constexpr int sacrificeDamage=15, sacrificeCost=15;
 constexpr std::array<Vector2, 4> spawnPoints{{
     roomPoint(0.20f, 0.20f), roomPoint(0.80f, 0.80f),
     roomPoint(0.80f, 0.20f), roomPoint(0.20f, 0.80f)

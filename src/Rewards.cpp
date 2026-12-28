@@ -28,7 +28,7 @@ void Room::openChest() {
         } else if (choices.size()>2) choices.resize(2);
     }
     // Keep disabled slots in place unless the entire saved offer has expired.
-    if (std::none_of(choices.begin(),choices.end(),eligible))
+    if (chest.kind!=Dungeon::Kind::Elite && std::none_of(choices.begin(),choices.end(),eligible))
         choices = {Upgrade::Crystal};
     screen = Screen::Chest;
 }

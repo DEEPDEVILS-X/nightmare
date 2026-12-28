@@ -23,6 +23,12 @@ struct Room {
     std::vector<Upgrade> shrineOffers;
     std::vector<Upgrade> chestOffers;
 
+    // Preserve the encounter kind for XP and revisit checks.
+    Kind objectKind() const {
+        if (kind!=Kind::Elite || !cleared) return kind;
+        return shrineOffers.empty() ? Kind::Chest : Kind::Shrine;
+    }
+
     int neighbor(Direction direction) const {
         return neighbors[static_cast<int>(direction)];
     }

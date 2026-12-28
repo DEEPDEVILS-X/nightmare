@@ -76,6 +76,7 @@ static bool advanceArrow(Arrow& arrow, float distance, Combat& combat) {
 void Combat::update(float dt, Player& player) {
     slashLeft = std::max(0.0f, slashLeft - dt);
     for (auto& enemy : enemies) {
+        enemy->strikeLeft=std::max(0.f,enemy->strikeLeft-dt);
         enemy->flash = std::max(0.0f, enemy->flash - dt);
     }
     for (auto it = arrows.begin(); it != arrows.end();) {

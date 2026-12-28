@@ -33,6 +33,7 @@ struct Room {
     void start();
 #ifndef NDEBUG
     void testBoss(int number);
+    void testElite(int number);
 #endif
     void returnToTitle();
     void pauseOrResume();

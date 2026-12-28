@@ -116,6 +116,12 @@ void roll(int x,int y,float cooldown,float delay) {
 }
 const char* upgradeLabel(Upgrade choice) {
     switch (choice) {
+    case Upgrade::HeavyBlade: return tr("W05  JAWBLADE");
+    case Upgrade::ThousandEyes: return tr("W06  THOUSAND EYES");
+    case Upgrade::Contract: return tr("B07  BLOOD PACT");
+    case Upgrade::FrozenTime: return tr("B08  FROZEN TIME");
+    case Upgrade::Seal: return tr("B09  SHELL SEAL");
+    case Upgrade::Sacrifice: return tr("B10  FINAL OFFERING");
     case Upgrade::Scythe: return tr("W03  SCYTHE");
     case Upgrade::Crossbow: return tr("W04  CROSSBOW");
     case Upgrade::Potion: return TextFormat(tr("POTION  +1    [R] HEAL %d"),potionHeal);
@@ -138,6 +144,12 @@ const char* upgradeLabel(Upgrade choice) {
 
 const char* resultText(Upgrade choice, const RunStats& stats) {
     switch (choice) {
+    case Upgrade::Contract: return TextFormat(tr("Heal %d HP after each fight"),contractHeal);
+    case Upgrade::FrozenTime: return TextFormat(tr("Roll %.2f s, same distance"),extendedRollDuration);
+    case Upgrade::Seal: return tr("Block first hit each fight");
+    case Upgrade::Sacrifice: return TextFormat(tr("Both +%d DMG   Max HP -%d (%d)"),sacrificeDamage,sacrificeCost,stats.maxHp);
+    case Upgrade::HeavyBlade:
+    case Upgrade::ThousandEyes:
     case Upgrade::Scythe:
     case Upgrade::Crossbow: return ""; // Shown in the comparison panel.
     case Upgrade::Potion: return TextFormat(tr("Potions %d / %d"),stats.potions,potionLimit);
@@ -178,7 +190,10 @@ void comparisonLine(const char* label,const WeaponStats& w,int y,Color color) {
 void rewards(const Room& game,float eventTime) {
     bool level=game.screen==Screen::LevelUp;
     bool shrine=game.screen==Screen::Reward;
-    center(level ? TextFormat(tr("LEVEL UP    %d LEFT"),game.experience.pending) :
+    bool elite=!level && game.currentRoom().kind==Dungeon::Kind::Elite;
+    const char* reward=game.floorNumber==4 ? tr("JAW CHEST") :
+                       game.floorNumber==6 ? tr("INVERTED SHRINE") : tr("SEALED CHEST");
+    center(elite ? reward : level ? TextFormat(tr("LEVEL UP    %d LEFT"),game.experience.pending) :
            shrine ? tr("SHRINE BLESSING") : tr("CHEST    PICK ONE"),135,28);
     const auto& choices=game.offers();
     if (choices.empty()) center(tr("ALL BLESSINGS AT MAX"),320,22,gold);
@@ -190,17 +205,21 @@ void rewards(const Room& game,float eventTime) {
         plaque(376,y,528,94,panel);
         plaque(397,y+20,62,52);
         Language::draw(TextFormat("[%d]",i+1),410,y+33,24,active ? mint : shade);
-        if (choice==Upgrade::Scythe || choice==Upgrade::Crossbow) {
+        if (choice==Upgrade::Scythe || choice==Upgrade::Crossbow ||
+            choice==Upgrade::HeavyBlade || choice==Upgrade::ThousandEyes) {
             const auto& current=game.player.attributes();
-            bool melee=choice==Upgrade::Scythe;
+            bool melee=choice==Upgrade::Scythe || choice==Upgrade::HeavyBlade;
             Language::draw(active ? upgradeLabel(choice) : tr("UNAVAILABLE"),484,y+8,18,active ? mint : shade);
             comparisonLine(tr("NOW"),melee ? current.melee() : current.ranged(),y+36,bone);
             if (active) comparisonLine(tr("NEW"),melee ? preview.melee() : preview.ranged(),y+63,gold);
             continue;
         }
         Language::draw(upgradeLabel(choice),484,y+17,20,active ? bone : shade);
-        Language::draw(active ? resultText(choice,preview) : tr("MAX"),484,y+53,18,active ? gold : shade);
-        if (shrine) {
+        const char* result=active ? resultText(choice,preview) : tr("MAX");
+        int size=18;
+        while (elite && size>12 && Language::measure(result,size)>398) --size;
+        Language::draw(result,484,y+53,size,active ? gold : shade);
+        if (shrine && !elite) {
             int k=int(choice);
             Language::draw(TextFormat("%d/%d",preview.stacks[k],shrineLimits[k]),840,y+53,16,brass);
         }
@@ -250,8 +269,16 @@ void title(float open,int look,const Menu& menu) {
     }
     buttons(menu,Screen::Title,tr("START GAME   [ENTER]"),tr("SETTINGS   [S]"));
 #ifndef NDEBUG
-    center(tr("F5   FLOOR 5 BOSS       F10   FINAL BOSS"),678,18,gold);
+    center(tr("F4 / F6 / F8   ELITES       F5 / F10   BOSSES"),678,18,gold);
 #endif
+}
+
+static void crown(int x,int y) {
+    DrawRectangle(x-10,y,21,5,gold);
+    for (int i=-1;i<=1;++i) {
+        DrawRectangle(x+8*i-2,y-6,5,8,gold);
+        diamond(x+9*i,y-7,3,ember);
+    }
 }
 
 void doors(const Room& game,int look,float time,float eventTime) {
@@ -260,8 +287,11 @@ void doors(const Room& game,int look,float time,float eventTime) {
         int target=current.neighbors[i];
         if (target==Dungeon::noRoom) continue;
         bool mainPath=target==current.nextOnMainPath;
+        const auto& next=game.currentFloor().rooms.at(target);
+        bool eliteDoor=next.kind==Dungeon::Kind::Elite && !next.cleared;
         if (i==0 && current.kind!=Dungeon::Kind::Boss) {
             Shrine::doorway(!game.locked(),look,time,eventTime);
+            if (eliteDoor) crown(int(Layout::north.x),int(Layout::north.y)-26);
             if (!game.locked()) {
                 for (int j=0;j<3;++j)
                     DrawRectangle(int(Layout::north.x)-28-j*5,int(Layout::north.y)-16+j*6,
@@ -273,6 +303,7 @@ void doors(const Room& game,int look,float time,float eventTime) {
         int x=int(slot.x+slot.width/2), y=int(slot.y+slot.height/2);
         DrawRectangleRec(slot,night);
         DrawRectangleLinesEx(slot,2,shade);
+        if (eliteDoor) crown(x,y-(i==2 ? -18 : 32));
         if (game.locked()) {
             for (int j=-5;j<=5;++j)
                 for (int sign : {-1,1}) {
@@ -323,8 +354,6 @@ void roomObject(Dungeon::Kind kind,bool claimed) {
 }
 
 static const char* explorationHint(const Room& game) {
-    if (game.locked() && game.currentRoom().kind==Dungeon::Kind::Elite)
-        return tr("ELITE PLACEHOLDER    -    DEFEAT BOTH ENEMIES");
     if (game.locked()) return tr("DOORS LOCKED    -    DEFEAT ALL ENEMIES");
     int door=game.nearbyDoor();
     if (door!=Dungeon::noRoom) {
@@ -334,7 +363,7 @@ static const char* explorationHint(const Room& game) {
         if (next.kind==Dungeon::Kind::Boss && game.floorNumber==Room::floorCount)
             return tr("[E]  FINAL BATTLE    -    NO RETURN");
         if (next.kind==Dungeon::Kind::Elite && !next.cleared)
-            return tr("[E]  ENTER ELITE ROOM    -    PLACEHOLDER FIGHT");
+            return tr("[E]  CHALLENGE ELITE");
         return TextFormat(tr("[E]  GO %s    -    ROOM %d"),names[door],target);
     }
     if (game.hasStairs()) {
@@ -345,7 +374,7 @@ static const char* explorationHint(const Room& game) {
         return TextFormat(tr("[E]  DESCEND TO FLOOR %d"),game.floorNumber+1);
     }
     if (game.nearObject()) {
-        if (game.currentRoom().kind==Dungeon::Kind::Shrine)
+        if (game.currentRoom().objectKind()==Dungeon::Kind::Shrine)
             return game.currentRoom().claimed ? tr("SHRINE EXHAUSTED") : tr("[E]  CHOOSE A BLESSING");
         return game.currentRoom().claimed ? tr("EMPTY CHEST") : tr("[E]  OPEN CHEST");
     }
@@ -411,7 +440,18 @@ void hud(const Room& game) {
     while (size>10 && Language::measure(goal,size)>int(status.width)-20) --size;
     Language::draw(goal,x+12,y+312,size,bone);
 
-    if (game.screen==Screen::Battle && boss) {
+    if (player.shieldReady()) center(tr("SHIELD READY"),32,18,mint);
+    if (game.screen==Screen::Battle && game.locked() && game.currentRoom().kind==Dungeon::Kind::Elite) {
+        const auto& enemy=*game.combat.enemies.front();
+        const char* name=game.floorNumber==4 ? tr("JAW HOUND") :
+                         game.floorNumber==6 ? tr("INVERTED EYE") : tr("STITCHED EXECUTIONER");
+        const auto bar=Layout::bossBar;
+        plaque(int(bar.x),int(bar.y),int(bar.width),int(bar.height),panel);
+        health(int(bar.x)+6,int(bar.y)+3,int(bar.width)-12,enemy.hp,enemy.maxHp);
+        crown(374,706);
+        Language::draw(name,110,694,18,gold);
+        Language::draw(TextFormat("%d / %d",enemy.hp,enemy.maxHp),914,694,18,bone);
+    } else if (game.screen==Screen::Battle && boss) {
         const auto bar=Layout::bossBar;
         plaque(int(bar.x),int(bar.y),int(bar.width),int(bar.height));
         health(int(bar.x)+6,int(bar.y)+3,int(bar.width)-12,boss->hp,boss->maxHp);
