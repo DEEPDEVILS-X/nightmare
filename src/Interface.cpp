@@ -1,4 +1,5 @@
 #include "Interface.h"
+#include <cmath>
 #include "Visuals.h"
 #include "Language.h"
 #include "Menu.h"
@@ -44,7 +45,7 @@ void rule(int y,int spread) {
 }
 
 void health(int x,int y,int w,int hp,int maxHp) {
-    int fill=w*hp/maxHp;
+    int fill=int(1LL*w*hp/maxHp);
     DrawRectangle(x,y,w,14,Color{56,25,36,255});
     DrawRectangle(x,y,fill,14,Color{127,10,38,255});
     DrawRectangle(x,y+1,fill,9,red);
@@ -70,9 +71,15 @@ void heart(int x,int y) {
         }
 }
 
-void weapon(int x,int y,WeaponId id,bool active) {
+void fit(const char* text,int x,int y,int limit,int size,Color color) {
+    while (size>9 && Language::measure(text,size)>limit) --size;
+    Language::draw(text,x,y,size,color);
+}
+
+void weapon(int x,int y,const WeaponInstance& item) {
+    auto id=item.type;
     const auto& spec=baseWeapon(id);
-    plaque(x,y,50,50,active ? panel : night);
+    plaque(x,y,50,50,panel);
     auto point=[=](int dx,int dy){return Vector2{float(x+dx),float(y+dy)};};
     if (id==WeaponId::Scythe) {
         DrawLineEx(point(9,41),point(34,12),4,brass);
@@ -93,10 +100,9 @@ void weapon(int x,int y,WeaponId id,bool active) {
         DrawLineEx(point(10,24),point(26,40),4,brass);
         diamond(x+10,y+40,4,gold);
     }
-    int size=18;
-    while (size>10 && Language::measure(tr(spec.name),size)>78) --size;
-    Language::draw(tr(spec.name),x+60,y+25-size/2,size,active ? mint : brass);
-    if (active) diamond(x+50,y+25,5,mint);
+    fit(tr(spec.name),x+58,y+5,76,16,mint);
+    fit(TextFormat("#%zu +%d",item.number,item.level),x+58,y+28,76,14,gold);
+    diamond(x+50,y+25,5,mint);
 }
 
 void roll(int x,int y,float cooldown,float delay) {
@@ -115,72 +121,76 @@ void roll(int x,int y,float cooldown,float delay) {
     Language::draw(cooldown>0 ? TextFormat(tr("%.2f s"),cooldown) : tr("READY"),
              x+60,y+26,16,cooldown>0 ? bone : mint);
 }
-const char* upgradeLabel(Upgrade choice) {
+const char* upgradeLabel(Upgrade choice,const RunStats& stats) {
     switch (choice) {
     case Upgrade::HeavyBlade: return tr("W05  JAWBLADE");
     case Upgrade::ThousandEyes: return tr("W06  THOUSAND EYES");
     case Upgrade::Contract: return tr("B07  BLOOD PACT");
-    case Upgrade::FrozenTime: return tr("B08  FROZEN TIME");
-    case Upgrade::Seal: return tr("B09  SHELL SEAL");
     case Upgrade::Sacrifice: return tr("B10  FINAL OFFERING");
     case Upgrade::Scythe: return tr("W03  SCYTHE");
     case Upgrade::Crossbow: return tr("W04  CROSSBOW");
-    case Upgrade::Potion: return TextFormat(tr("POTION  +1    [R] HEAL %d"),potionHeal);
+    case Upgrade::Reach: return TextFormat(tr("U04 Long Arms   Melee range +%.0f/level"),rangeBonus);
+    case Upgrade::Potion: return TextFormat(tr("POTION  +1    [R] HEAL %d"),stats.potionPower());
     case Upgrade::Whetstone: return TextFormat(tr("WHETSTONE  +%d DMG"),whetstoneDamage);
     case Upgrade::Frenzy: return TextFormat(tr("FRENZY  +%d DMG / %d FIGHTS"),frenzyDamage,frenzyDuration);
     case Upgrade::Heart: return TextFormat(tr("WARM HEART  +%d HP"),heartHeal);
     case Upgrade::Crystal: return TextFormat(tr("CRYSTAL  +%d HP AND MAX HP"),crystalHealth);
-    case Upgrade::SwordPower: return TextFormat(tr("MELEE DAMAGE  +%d"),levelSword);
-    case Upgrade::ArrowPower: return TextFormat(tr("DAMAGE PER ARROW  +%d"),levelArrow);
-    case Upgrade::Vitality: return TextFormat(tr("HP AND MAX HP  +%d"),levelHealth);
-    case Upgrade::Damage: return TextFormat(tr("BOTH WEAPONS  +%d DMG"), damageBonus);
-    case Upgrade::Health: return TextFormat(tr("HP AND MAX HP  +%d"), healthBonus);
-    case Upgrade::Speed: return TextFormat(tr("MOVE SPEED  +%.0f"), speedBonus);
-    case Upgrade::Reach: return TextFormat(tr("MELEE RANGE  +%.0f"), rangeBonus);
-    case Upgrade::Spread: return tr("RANGED  +1 ARROW");
-    case Upgrade::Roll: return TextFormat(tr("ROLL COOLDOWN  -%.2f s"), cooldownReduction);
+    default: return tr(blessings.at(blessingIndex(choice)).label);
     }
-    return "";
 }
 
-const char* resultText(Upgrade choice, const RunStats& stats) {
+const char* resultText(Upgrade choice,const RunStats& s) {
     switch (choice) {
     case Upgrade::Contract: return TextFormat(tr("Heal %d HP after each fight"),contractHeal);
-    case Upgrade::FrozenTime: return TextFormat(tr("Roll %.2f s, same distance"),extendedRollDuration);
-    case Upgrade::Seal: return tr("Block first hit each fight");
-    case Upgrade::Sacrifice: return TextFormat(tr("Both +%d DMG   Max HP -%d (%d)"),sacrificeDamage,sacrificeCost,stats.maxHp);
-    case Upgrade::HeavyBlade:
-    case Upgrade::ThousandEyes:
-    case Upgrade::Scythe:
-    case Upgrade::Crossbow: return ""; // Shown in the comparison panel.
-    case Upgrade::Potion: return TextFormat(tr("Potions %d / %d"),stats.potions,potionLimit);
-    case Upgrade::Heart:
-    case Upgrade::Crystal: return TextFormat(tr("HP %d / %d"),stats.hp,stats.maxHp);
+    case Upgrade::FrozenTime: return TextFormat(tr("Roll %.2f s, same distance"),s.duration());
+    case Upgrade::Seal: return TextFormat(tr("Shields %d"),s.layers(choice));
+    case Upgrade::Sacrifice: return TextFormat(tr("Both +%d DMG   Max HP -%d (%d)"),sacrificeDamage,sacrificeCost,s.maxHp);
+    case Upgrade::Potion: return TextFormat(tr("Potions %d"),s.potions);
+    case Upgrade::Frenzy: return TextFormat(tr("FRENZY  %d LEFT"),s.frenzyRooms);
     case Upgrade::Whetstone:
-    case Upgrade::Frenzy:
-    case Upgrade::SwordPower:
-    case Upgrade::ArrowPower:
-    case Upgrade::Damage: return TextFormat(tr("Melee %d    Arrow %d"), stats.melee().damage, stats.ranged().damage);
-    case Upgrade::Vitality:
-    case Upgrade::Health: return TextFormat(tr("HP %d / %d"), stats.hp, stats.maxHp);
-    case Upgrade::Speed: return TextFormat(tr("%.0f px/s"), stats.speed);
-    case Upgrade::Reach: return TextFormat(tr("%.0f px"), stats.melee().reach);
-    case Upgrade::Spread: return TextFormat(tr("%d arrows per shot"), stats.ranged().arrows);
-    case Upgrade::Roll: return TextFormat(tr("%.2f s per roll"), stats.rollDelay);
+    case Upgrade::Damage: return TextFormat(tr("Melee %d    Arrow %d"),s.melee().damage,s.ranged().damage);
+    case Upgrade::Heart:
+    case Upgrade::Crystal:
+    case Upgrade::Health: return TextFormat(tr("HP %d / %d"),s.hp,s.maxHp);
+    case Upgrade::Speed: return TextFormat(tr("%.0f px/s"),s.speed);
+    case Upgrade::Reach: return TextFormat(tr("%.0f px"),s.melee().reach);
+    case Upgrade::Spread: return TextFormat(tr("%d arrows per shot"),s.ranged().arrows);
+    case Upgrade::Roll: return TextFormat(tr("%.2f s per roll"),s.rollDelay);
+    case Upgrade::Soul: return TextFormat(tr("%d arrows x %d"),s.layers(choice),soulDamage);
+    case Upgrade::Bell: return TextFormat(tr("%d DMG / %d px"),s.bellDamage(),s.bellRadius());
+    case Upgrade::Mirror: return TextFormat(tr("Reflect %d%%"),s.mirrorPercent());
+    case Upgrade::Leech: return TextFormat(tr("Leech %d%%"),s.leechPercent());
+    case Upgrade::Crit: return TextFormat(tr("Crit %d%%"),s.critPercent());
+    case Upgrade::Rend: return TextFormat(tr("+%d%% / tier"),s.critBonus());
+    case Upgrade::Desperate: return TextFormat(tr("DMG +%d%%"),s.lowBonus());
+    case Upgrade::Corrosion: return TextFormat(tr("%d per tick"),s.corrosionDamage());
+    case Upgrade::Alchemist: return TextFormat(tr("Heal %d"),s.potionPower());
+    case Upgrade::BloodBurst: return TextFormat(tr("%d DMG / %d px"),s.burstDamage(),s.burstRadius());
+    case Upgrade::Haste: return TextFormat(tr("Attack +%.0f%%"),100.*attackRate*s.layers(choice));
+    default: return "";
     }
-    return "";
+}
+
+const char* volley(const WeaponStats& w) {
+    int native=baseWeapon(w.id).arrows;
+    if (native==w.arrows) return TextFormat("%d x%d",w.damage,native);
+    return TextFormat("%d x%d + %d x%d",w.damage,native,
+                      int(std::lround(w.damage*extraArrowRatio)),w.arrows-native);
 }
 
 void stats(const RunStats& s) {
     plaque(376,552,528,72);
     auto m=s.melee(), r=s.ranged();
-    center(TextFormat(tr("%s %d   RANGE %.0f   %s %d x %d"),tr(m.name),m.damage,m.reach,tr(r.name),r.damage,r.arrows),565,16);
+    const char* summary=TextFormat(tr("%s %d   RANGE %.0f   %s %s"),tr(m.name),m.damage,m.reach,tr(r.name),volley(r));
+    int size=16;
+    while (size>9 && Language::measure(summary,size)>504) --size;
+    center(summary,565,size);
     center(TextFormat(tr("SPEED %.0f      ROLL %.2f s"),s.speed,s.rollDelay),592,18);
 }
 
 void comparisonLine(const char* label,const WeaponStats& w,int y,Color color) {
     const char* details = w.ranged()
-        ? TextFormat(tr("%d x%d   %.2fs   SPD %.0f"),w.damage,w.arrows,w.interval,w.speed)
+        ? TextFormat(tr("%s   %.2fs   SPD %.0f"),volley(w),w.interval,w.speed)
         : TextFormat(tr("%d DMG   %.2fs   R %.0f   %.0f deg"),w.damage,w.interval,w.reach,w.angle);
     const char* line=TextFormat("%s  %s   %s",label,tr(w.name),details);
     int size=16;
@@ -193,15 +203,16 @@ void rewards(const Room& game,const Visuals& visuals) {
     bool shrine=game.screen==Screen::Reward;
     bool elite=!level && game.currentRoom().kind==Dungeon::Kind::Elite;
     const char* reward=game.floorNumber==4 ? tr("JAW CHEST") :
-                       game.floorNumber==6 ? tr("INVERTED SHRINE") : tr("SEALED CHEST");
+                       game.floorNumber==6 ? tr("INVERTED SHRINE  +2") : tr("SEALED CHEST");
     center(elite ? reward : level ? TextFormat(tr("LEVEL UP    %d LEFT"),game.experience.pending) :
            shrine ? tr("SHRINE BLESSING") : tr("CHEST    PICK ONE"),135,28);
     const auto& choices=game.offers();
-    if (choices.empty()) center(tr("ALL BLESSINGS AT MAX"),320,22,gold);
+
     for (int i=0;i<int(choices.size());++i) {
         Upgrade choice=choices[i];
         RunStats preview=game.player.attributes();
         bool active=preview.apply(choice);
+        if (game.rewardLayers()==2) active=active && preview.apply(choice);
         int y=196+i*112;
         plaque(376,y,528,94,panel);
         plaque(397,y+20,62,52);
@@ -210,20 +221,36 @@ void rewards(const Room& game,const Visuals& visuals) {
             choice==Upgrade::HeavyBlade || choice==Upgrade::ThousandEyes) {
             const auto& current=game.player.attributes();
             bool melee=choice==Upgrade::Scythe || choice==Upgrade::HeavyBlade;
-            Language::draw(active ? upgradeLabel(choice) : tr("UNAVAILABLE"),484,y+8,18,active ? mint : shade);
+            Language::draw(active ? upgradeLabel(choice,game.player.attributes()) : tr("UNAVAILABLE"),484,y+8,18,active ? mint : shade);
             comparisonLine(tr("NOW"),melee ? current.melee() : current.ranged(),y+36,bone);
             if (active) comparisonLine(tr("NEW"),melee ? preview.melee() : preview.ranged(),y+63,gold);
             continue;
         }
-        Language::draw(upgradeLabel(choice),484,y+17,20,active ? bone : shade);
-        const char* result=active ? resultText(choice,preview) : tr("MAX");
-        int size=18;
-        while (elite && size>12 && Language::measure(result,size)>398) --size;
-        Language::draw(result,484,y+53,size,active ? gold : shade);
-        if (shrine && !elite) {
-            int k=int(choice);
-            Language::draw(TextFormat("%d/%d",preview.stacks[k],shrineLimits[k]),840,y+53,16,brass);
+        const auto& before=game.player.attributes();
+        const char* label=upgradeLabel(choice,game.player.attributes());
+        if (shrine || level)
+            label=TextFormat("%s   %d -> %d",label,before.layers(choice),preview.layers(choice));
+        if (choice==Upgrade::Soul || choice==Upgrade::Bell)
+            label=TextFormat(tr("%s   Every 5s"),label);
+        if (choice==Upgrade::Mirror) label=TextFormat(tr("%s   +1 block / 5s"),label);
+        if (choice==Upgrade::Spread) label=TextFormat(tr("%s   Extra arrows 55%%"),label);
+        if (choice==Upgrade::Desperate) label=TextFormat(tr("%s   HP <= 50%%"),label);
+        if (choice==Upgrade::Corrosion) label=TextFormat(tr("%s   Every 0.5s for 2s"),label);
+        if (choice==Upgrade::Alchemist) label=TextFormat(tr("%s   +%d potion(s)"),label,game.rewardLayers());
+        if (choice==Upgrade::BloodBurst) label=TextFormat(tr("%s   On kill, no chains"),label);
+        if (choice==Upgrade::Seal) label=TextFormat(tr("%s   Per fight"),label);
+        fit(label,484,y+16,398,19,active ? bone : brass);
+        const char* result=tr("UNAVAILABLE");
+        if (active) {
+            const char* now=resultText(choice,before);
+            const char* next=resultText(choice,preview);
+            result=(shrine || level || choice==Upgrade::Frenzy || choice==Upgrade::Potion || choice==Upgrade::Whetstone)
+                ? TextFormat("%s -> %s",now,next) : next;
         }
+        if (choice==Upgrade::Reach)
+            result=TextFormat(tr("%s radius: %.0f -> %.0f px"),tr(before.melee().name),
+                              before.melee().reach,preview.melee().reach);
+        fit(result,484,y+54,398,17,active ? gold : brass);
     }
     if (shrine && visuals.event==Event::Walls && visuals.eventRoom==visuals.roomId) {
         Shrine::rewardWalls(visuals.theme,visuals.eventTime,visuals.leftFirst);
@@ -396,18 +423,45 @@ void hud(const Room& game) {
     int x=int(Layout::hp.x), y=int(Layout::hp.y);
     plaque(x,y,int(Layout::hp.width),int(Layout::hp.height));
     heart(x+41,y+40);
-    Language::draw(TextFormat(tr("HP %d / %d"),player.health(),s.maxHp),x+80,y+16,16,bone);
+    fit(TextFormat(tr("HP %d / %d"),player.health(),s.maxHp),x+80,y+16,116,16,bone);
     health(x+80,y+44,110,player.health(),s.maxHp);
     const auto bag=Layout::inventory;
     plaque(int(bag.x),int(bag.y),int(bag.width),int(bag.height));
-    Language::draw(TextFormat(tr("[R] POTIONS  %d/%d"),s.potions,potionLimit),
-             int(bag.x)+12,int(bag.y)+12,17,s.potions ? gold : brass);
+    fit(TextFormat(tr("[R] %d POTIONS  +%d"),s.potions,s.potionPower()),
+             int(bag.x)+12,int(bag.y)+12,180,17,s.potions ? gold : brass);
     if (s.frenzyRooms>0 || s.whetstones>0) {
         plaque(int(bag.x),486,int(bag.width),60);
-        Language::draw(TextFormat(tr("WHETSTONE  %d/%d"),s.whetstones,whetstoneLimit),20,496,16,gold);
-        Language::draw(TextFormat(tr("FRENZY  %d FIGHTS"),s.frenzyRooms),20,519,16,s.frenzyRooms ? mint : brass);
+        fit(TextFormat(tr("WHETSTONE  %d"),s.whetstones),20,496,180,16,gold);
+        fit(TextFormat(tr("FRENZY  %d FIGHTS"),s.frenzyRooms),20,519,180,16,s.frenzyRooms ? mint : brass);
     }
 
+    if (s.lowBonus()>0 && s.hp>0 && s.hp<=s.maxHp/2) {
+        plaque(int(bag.x),556,int(bag.width),40);
+        fit(TextFormat(tr("LAST STAND +%d%%"),s.lowBonus()),20,568,180,16,gold);
+    }
+
+    int top=500;
+    for (auto id : {Upgrade::Soul,Upgrade::Bell,Upgrade::Mirror}) {
+        if (!s.layers(id)) continue;
+        int left=int(Layout::status.x);
+        plaque(left,top,156,48);
+        int cx=left+19, cy=top+23;
+        if (id==Upgrade::Soul) {
+            DrawLine(cx-7,cy+7,cx+6,cy-6,VIOLET);
+            diamond(cx+5,cy-5,5,VIOLET);
+        } else if (id==Upgrade::Bell) {
+            DrawCircleLines(cx,cy,9,mint);
+            DrawCircleLines(cx,cy,5,mint);
+        } else diamond(cx,cy,9,gold);
+        fit(tr(id==Upgrade::Soul ? "SOUL" : id==Upgrade::Bell ? "BELL" : "MIRROR"),
+            left+36,top+5,110,14,bone);
+        double seconds=std::ceil(player.secondsLeft(id)*10-1e-6)/10;
+        const char* timer=id==Upgrade::Mirror ?
+            TextFormat("%.1fs   x%llu",seconds,static_cast<unsigned long long>(player.charges())) :
+            TextFormat("%.1fs",seconds);
+        fit(timer,left+36,top+26,110,14,gold);
+        top+=56;
+    }
     const auto& xp=game.experience;
     const auto meter=Layout::experience;
     x=int(meter.x); y=int(meter.y);
@@ -426,11 +480,19 @@ void hud(const Room& game) {
     Language::draw(TextFormat(tr("VISITED %d/%d"),game.visitedCount(),game.roomCount()),x+12,y+40,16,gold);
     Language::draw(TextFormat(tr("KILLS %d"),game.kills),x+12,y+61,16,gold);
     DrawRectangle(x+10,y+86,136,2,shade);
-    weapon(x+12,y+100,s.meleeId,!player.usingBow());
-    weapon(x+12,y+162,s.rangedId,player.usingBow());
-    roll(x+12,y+222,player.cooldown(),s.rollDelay);
-    DrawRectangle(x+10,y+278,136,2,shade);
-    Language::draw(tr("OBJECTIVE"),x+12,y+289,14,gold);
+    bool ranged=player.usingBow();
+    fit(TextFormat("%s %zu/%zu",tr(ranged ? "RANGED" : "MELEE"),player.cursor(ranged)+1,
+                   player.collection(ranged).size()),x+12,y+98,132,16,gold);
+    weapon(x+12,y+124,player.current(ranged));
+    auto hint=[&](const char* key,const WeaponInstance& item,int top) {
+        fit(tr(key),x+12,top,132,14,brass);
+        fit(TextFormat("%s #%zu",tr(baseWeapon(item.type).name),item.number),x+12,top+22,132,15,bone);
+    };
+    hint("[C] NEXT",player.nextWeapon(),y+186);
+    hint(ranged ? "[Q] MELEE" : "[Q] RANGED",player.current(!ranged),y+234);
+    roll(x+12,y+284,player.cooldown(),s.rollDelay);
+    DrawRectangle(x+10,y+346,136,2,shade);
+    Language::draw(tr("OBJECTIVE"),x+12,y+357,14,gold);
     const Boss* boss=game.liveBoss();
     const char* goal=game.hasStairs() ? tr("DESCEND") : tr("EXPLORE");
     if (game.locked()) goal=boss ? tr("SLAY THE WATCHER") : tr("CLEAR THE ROOM");
@@ -439,9 +501,9 @@ void hud(const Room& game) {
     if (game.screen==Screen::Defeat) goal=tr("DEFEAT");
     int size=16;
     while (size>10 && Language::measure(goal,size)>int(status.width)-20) --size;
-    Language::draw(goal,x+12,y+312,size,bone);
+    Language::draw(goal,x+12,y+380,size,bone);
 
-    if (player.shieldReady()) center(tr("SHIELD READY"),32,18,mint);
+    if (player.shieldReady()) center(TextFormat(tr("Shields %d"),player.shields()),32,18,mint);
     if (game.screen==Screen::Battle && game.locked() && game.currentRoom().kind==Dungeon::Kind::Elite) {
         const auto& enemy=*game.combat.enemies.front();
         const char* name=game.floorNumber==4 ? tr("JAW HOUND") :
@@ -466,22 +528,57 @@ void hud(const Room& game) {
     }
 }
 
+static void pauseInventory(const Player& player,const Menu& menu) {
+    const auto gearPages=Menu::equipmentPages(player);
+    if (menu.page<gearPages) {
+        for (bool ranged : {false,true}) {
+            int x=ranged ? 658 : 380;
+            const auto& list=player.collection(ranged);
+            fit(TextFormat("%s  %zu",tr(ranged ? "RANGED" : "MELEE"),list.size()),x,178,240,18,gold);
+            for (std::size_t row=0; row<Menu::rows; ++row) {
+                auto i=menu.page*Menu::rows+row;
+                if (i>=list.size()) break;
+                const auto& item=list[i];
+                bool selected=i==player.cursor(ranged);
+                const char* mark=!selected ? " " : ranged==player.usingBow() ? ">" : "*";
+                fit(TextFormat("%s %s #%zu +%d",mark,tr(baseWeapon(item.type).name),item.number,item.level),
+                    x,210+int(row)*29,246,17,selected ? mint : bone);
+            }
+        }
+    } else {
+        center(tr("PASSIVES"),178,18,gold);
+        auto effects=Menu::passives(player.attributes());
+        for (std::size_t row=0;row<Menu::rows;++row) {
+            auto i=(menu.page-gearPages)*Menu::rows+row;
+            if (i>=effects.size()) break;
+            auto effect=effects[i];
+            const char* label=effect.id==Upgrade::Frenzy ? TextFormat(tr("FRENZY  %d LEFT"),effect.count)
+                : TextFormat("%s  x%d",upgradeLabel(effect.id,player.attributes()),effect.count);
+            fit(label,396,210+int(row)*29,488,17,bone);
+        }
+    }
+    center(TextFormat(tr("UP / DOWN  PAGE %zu/%zu     LEFT / RIGHT  SELECT"),
+                      menu.page+1,Menu::pages(player)),360,15,brass);
+}
+
 void overlay(const Room& game,const Visuals& visuals,const Menu& menu) {
     const float open=visuals.open;
     const int look=visuals.look();
     const auto bounds=Layout::overlay;
     plaque(int(bounds.x),int(bounds.y),int(bounds.width),int(bounds.height));
     if (game.screen==Screen::Paused) {
-        Shrine::sigil(640,226,open,look,2);
         if (menu.confirming) {
+            Shrine::sigil(640,226,open,look,2);
+            rule(362,216);
+            center(tr("UP / DOWN    ENTER TO SELECT"),532,16,brass);
             center(tr("Quit without saving progress?"),314,28,gold);
             buttons(menu,game.screen,tr("YES"),tr("NO"));
         } else {
-            center(tr("PAUSED"),299,46);
+            Shrine::sigil(484,140,open,look,1);
+            center(tr("PAUSED"),124,30);
+            pauseInventory(game.player,menu);
             buttons(menu,game.screen,tr("RESUME   [ESC]"),tr("MAIN MENU   [T]"));
         }
-        rule(362,216);
-        center(tr("UP / DOWN    ENTER TO SELECT"),532,16,brass);
         stats(game.player.attributes());
     } else if (game.choosing()) {
         rewards(game,visuals);

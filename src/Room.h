@@ -13,6 +13,9 @@ struct Room {
     Experience experience;
     bool choosing() const { return screen==Screen::Reward || screen==Screen::Chest || screen==Screen::LevelUp; }
     const std::vector<Upgrade>& offers() const;
+    int rewardLayers() const {
+        return screen==Screen::Reward && currentRoom().kind==Dungeon::Kind::Elite ? 2 : 1;
+    }
     void choose(int index);
     void openLevelUp();
     Screen screen = Screen::Title;
@@ -46,13 +49,15 @@ struct Room {
     bool pendingElite() const;
     const Boss* liveBoss() const;
     void update(float dt, Vector2 movement, Vector2 mouse, bool roll, bool swap, bool attack,
-                bool mouseValid = true, bool useDown = false, bool drinkPressed = false);
+                bool mouseValid = true, bool useDown = false, bool drinkPressed = false, bool cycle = false);
 
 private:
     Screen afterLevel = Screen::Battle;
+    std::vector<Upgrade> levelChoices;
+    std::vector<Upgrade> drawOptions(bool level,bool elite) const;
     void openShrine();
     void openChest();
-    void awardKills(int count);
+    void settleDeaths();
     std::mt19937 rng;
     unsigned runSeed = 0;
     Dungeon::Floor map{};

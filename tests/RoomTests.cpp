@@ -20,6 +20,25 @@ bool overlaps(Rectangle a, Rectangle b) {
            a.y < b.y+b.height && b.y < a.y+a.height;
 }
 
+void damageResults() {
+    Chaser target(playerSpawn);
+    check(target.takeDamage(-5).lostHp==0 && target.hp==90, "reject negative damage");
+    auto hit=target.takeDamage(83);
+    check(hit.lostHp==83 && !hit.killed && hit.attacker==playerId, "partial hit");
+    auto lethal=target.takeDamage(1000);
+    check(lethal.lostHp==7 && lethal.killed && target.hp==0, "overkill only counts remaining hp");
+    auto repeat=target.takeDamage(1);
+    check(!repeat.lostHp && !repeat.killed, "no second death");
+    Player p;
+    p.switchWeapon();
+    Combat combat;
+    p.attack(combat);
+    check(combat.arrows.at(0).attacker==playerId,"player arrow source");
+    auto fatal=p.takeHit(500,target.id);
+    check(fatal.lostHp==100 && fatal.killed && fatal.attacker==target.id,"player actual damage");
+    check(!p.takeHit().lostHp,"dead player ignores hits");
+}
+
 void eliteAttacks() {
     Player p;
     std::vector<Shot> shots;
@@ -58,6 +77,7 @@ void eliteAttacks() {
         e.update(lockTime,target,shots);
         check(int(shots.size())==n && e.phase==Phase::Recover,"volley size");
         for (int i=0;i<int(shots.size());++i) {
+            check(shots[i].attacker==e.id,"elite shot source");
             Vector2 expected=Vector2Rotate({1,0},(i-n/2)*18*DEG2RAD);
             check(Vector2Distance(warnings.at(i),shots[i].direction)<.001f &&
                   Vector2Distance(expected,shots[i].direction)<.001f &&
@@ -115,7 +135,7 @@ void eliteBuffs() {
     check(roller.isInvincible() && std::abs(roller.position().x-698)<.001f,"extended roll still invincible");
     roller.update(.01f,{},{900,420},false);
     check(!roller.isInvincible() && std::abs(roller.position().x-704)<.001f &&
-          std::abs(roller.cooldown()-.36f)<.001f,"B06 + B08 duration, distance and cooldown");
+          std::abs(roller.cooldown()-(1.2f/1.8f-.24f))<.001f,"B06 + B08 duration, distance and cooldown");
 }
 
 void bossVolleys() {
@@ -146,7 +166,8 @@ void bossVolleys() {
             check(shots.size()==burstCount && boss.state==Boss::State::AfterBurst,"eight shots");
             for (int i=0;i<burstCount;++i)
                 check(Vector2Distance(warned[i],shots.at(i).direction)<.0001f &&
-                      shots[i].damage==bossDamage && shots[i].speed==burstSpeed,"locked warning equals shot");
+                      shots[i].attacker==boss.id && shots[i].damage==bossDamage &&
+                      shots[i].speed==burstSpeed,"locked warning equals shot");
             shots.clear();
             boss.update(bossRecovery,player,shots);
         }
@@ -231,6 +252,7 @@ void movementTests() {
 }
 
 int main() {
+    damageResults();
     eliteAttacks();
     eliteBuffs();
     bossVolleys();

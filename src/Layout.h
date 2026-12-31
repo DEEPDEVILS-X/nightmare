@@ -12,7 +12,7 @@ constexpr Rectangle minimap{5, 24, 211, 211};
 constexpr Rectangle hp{8, 254, 204, 78};
 constexpr Rectangle inventory{8, 344, 204, 42};
 constexpr Rectangle experience{8, 398, 204, 72};
-constexpr Rectangle status{1116, 76, 156, 340};
+constexpr Rectangle status{1116, 76, 156, 410};
 constexpr Rectangle overlay{344, 100, 592, 548};
 constexpr Rectangle bossBar{400, 696, 480, 20};
 constexpr int trim = 44;

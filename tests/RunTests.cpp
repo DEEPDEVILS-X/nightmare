@@ -161,7 +161,7 @@ void visit(Room& g, Totals& totals, bool full) {
             g.player.enterRoom(Balance::playerSpawn,false);
             tick(g,true);
             totals.observe(g);
-            check(g.choosing() && g.offers().size()==2,"elite offers");
+            check(g.choosing() && g.offers().size()==(n==6 ? 3 : 2),"elite offers");
             g.choose(0);
             check(r.claimed && g.screen==Screen::Battle,"elite claimed");
         }
@@ -213,7 +213,7 @@ void descend(Room& g, bool full) {
         tick(g);
     }
     if (n==1) {
-        g.player.switchWeapon();
+        if (!g.player.usingBow()) g.player.switchWeapon();
         g.player.upgrade(Upgrade::Damage);
         g.player.attack(g.combat);
         g.player.update(.01f,{1,0},{900,420},true);
@@ -222,6 +222,10 @@ void descend(Room& g, bool full) {
     const auto stats=g.player.attributes();
     const auto progress=g.experience;
     float remaining=g.player.cooldown();
+    auto delay=g.player.attackDelay();
+    bool ranged=g.player.usingBow();
+    auto meleeNumber=g.player.current(false).number, bowNumber=g.player.current(true).number;
+    auto meleeCount=g.player.collection(false).size(), bowCount=g.player.collection(true).size();
     tick(g,true);
     check(g.screen==Screen::Descending && g.floorNumber==n,"no instant floor skip");
     for (int i=0;i<6;++i) tick(g,true,{},.05f);
@@ -239,7 +243,10 @@ void descend(Room& g, bool full) {
           g.player.attributes().potions==stats.potions && g.player.attributes().whetstones==stats.whetstones &&
           g.player.attributes().frenzyRooms==stats.frenzyRooms &&
           g.experience.level==progress.level && g.experience.xp==progress.xp &&
-          g.player.usingBow() && !g.player.rolling() && g.player.cooldown()==remaining,"floor inheritance");
+          g.player.usingBow()==ranged && g.player.attackDelay()==delay &&
+          g.player.current(false).number==meleeNumber && g.player.current(true).number==bowNumber &&
+          g.player.collection(false).size()==meleeCount && g.player.collection(true).size()==bowCount &&
+          !g.player.rolling() && g.player.cooldown()==remaining,"floor inheritance");
     check(g.combat.arrows.empty() && g.combat.shots.empty() && !g.combat.slashLeft,"transient cleanup");
     if (n==1) {
         g.player.attack(g.combat);
@@ -267,18 +274,23 @@ void eliteRoom(int floor,int option) {
     check(Minimap::build(g).cells.at(r.id).icon==kind,"reward icon");
     tick(g,true);
     using U=Upgrade;
-    const std::vector<U> expected=floor==4 ? std::vector<U>{U::HeavyBlade,U::Contract} :
+    std::vector<U> expected=floor==4 ? std::vector<U>{U::HeavyBlade,U::Contract} :
                                   floor==6 ? std::vector<U>{U::FrozenTime,U::Seal} :
                                              std::vector<U>{U::ThousandEyes,U::Sacrifice};
+    if (floor==6) {
+        check(g.offers().size()==3 && g.rewardLayers()==2,"double altar");
+        expected.push_back(g.offers().at(2));
+        check(expected[2]!=U::Seal && expected[2]!=U::FrozenTime,"distinct third card");
+    }
     check(g.screen==(floor==6 ? Screen::Reward : Screen::Chest) && g.offers()==expected,"fixed offers");
-    g.choose(2);
-    check(!r.claimed && g.choosing(),"no third choice");
+    g.choose(int(expected.size()));
+    check(!r.claimed && g.choosing(),"invalid index");
     g.pauseOrResume();
     int parent=*std::max_element(r.neighbors.begin(),r.neighbors.end());
     go(g,parent);
     for (auto& e:g.combat.enemies) e->takeDamage(999);
     tick(g);
-    while (g.screen==Screen::LevelUp) g.choose(0);
+    while (g.screen==Screen::LevelUp) g.choose(g.offers()[0]==U::Health ? 1 : 0);
     int kills=g.kills;
     auto revisit=[&] {
         go(g,r.id);
@@ -290,19 +302,24 @@ void eliteRoom(int floor,int option) {
     revisit();
     check(g.choosing() && g.offers()==expected && !r.claimed,"preserved offers");
     const auto& stats=g.player.attributes();
-    check(!stats.contract && !stats.frozenTime && !stats.seal && !stats.sacrifice &&
+    check(!stats.contract && !stats.sacrifice &&
           stats.meleeId==WeaponId::Rapier && stats.rangedId==WeaponId::BoneBow,"not auto granted");
+    auto before=stats;
     g.choose(option);
     g.choose(1-option);
     check(g.screen==Screen::Battle && r.claimed && stats.hp==75,"one choice and no retrospective heal");
     if (floor==4) check((stats.meleeId==WeaponId::HeavyBlade)==(option==0) && stats.contract==(option==1),"jaw chest");
-    if (floor==6) check(stats.frozenTime==(option==0) && stats.seal==(option==1),"inverted shrine");
+    if (floor==6) {
+        before.apply(expected[option]);
+        before.apply(expected[option]);
+        check(before.stacks==stats.stacks,"double reward once");
+    }
     if (floor==8) check((stats.rangedId==WeaponId::ThousandEyes)==(option==0) && stats.sacrifice==(option==1),"sealed chest");
     go(g,parent);
     revisit();
     check(g.screen==Screen::Battle && stats.hp==75 && Minimap::build(g).cells.at(r.id).claimed,"claimed stays empty");
     g.start();
-    check(!stats.contract && !stats.frozenTime && !stats.seal && !stats.sacrifice && stats.maxHp==100,"restart clears buffs");
+    check(!stats.contract && !stats.sacrifice && stats.maxHp==100,"restart clears buffs");
 }
 #endif
 

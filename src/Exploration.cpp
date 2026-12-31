@@ -35,12 +35,13 @@ void Room::testBoss(int number) {
 #endif
 
 void Room::beginRun(int number) {
-    player = Player{};
+    runSeed = rng();
+    player = Player(runSeed);
     experience = {};
+    levelChoices.clear();
     afterLevel = Screen::Battle;
     kills = 0;
     useHeld = false;
-    runSeed = rng();
     loadFloor(number, number==5 || number==floorCount);
 }
 
@@ -197,9 +198,9 @@ void Room::finishEncounter() {
     cleared.cleared = true;
     player.onClear();
     if (cleared.kind==Dungeon::Kind::Elite) {
-        if (floorNumber==4) cleared.chestOffers={Upgrade::HeavyBlade,Upgrade::Contract};
-        if (floorNumber==6) cleared.shrineOffers={Upgrade::FrozenTime,Upgrade::Seal};
-        if (floorNumber==8) cleared.chestOffers={Upgrade::ThousandEyes,Upgrade::Sacrifice};
+        if (floorNumber==4) cleared.chestOffers.assign(Balance::houndOptions.begin(),Balance::houndOptions.end());
+        if (floorNumber==6) cleared.shrineOffers=drawOptions(false,true);
+        if (floorNumber==8) cleared.chestOffers.assign(Balance::executionerOptions.begin(),Balance::executionerOptions.end());
     }
     encounterActive = false;
     combat.shots.clear();
@@ -211,7 +212,7 @@ void Room::finishEncounter() {
 }
 
 void Room::update(float dt, Vector2 movement, Vector2 mouse, bool roll, bool swap, bool attack,
-                  bool mouseValid, bool useDown, bool drinkPressed) {
+                  bool mouseValid, bool useDown, bool drinkPressed, bool cycle) {
     const bool pressed = useDown && !useHeld;
     useHeld = useDown;
     dt = std::clamp(dt,0.f,maxFrameTime);
@@ -228,25 +229,13 @@ void Room::update(float dt, Vector2 movement, Vector2 mouse, bool roll, bool swa
     player.update(dt,movement,mouse,roll && mouseValid,mouseValid);
     if (drinkPressed && !wasRolling) player.drinkPotion();
     if (swap) player.switchWeapon();
-    combat.update(dt,player);
+    else if (cycle) player.cycleWeapon();
+    combat.update(dt,player,locked());
     if (attack && mouseValid) player.attack(combat);
     if (confirmStairs && !nearObject()) {
         confirmStairs = false;
         gateTime = 0;
     }
 
-    auto& enemies = combat.enemies;
-    auto dead = std::remove_if(enemies.begin(),enemies.end(),
-                               [](const auto& e) { return e->hp==0; });
-    int defeated = static_cast<int>(enemies.end()-dead);
-    kills += defeated;
-    enemies.erase(dead,enemies.end());
-    if (player.health()==0) {
-        screen = Screen::Defeat;
-        encounterActive = false;
-        combat = Combat{};
-    } else if (encounterActive && defeated>0) {
-        if (enemies.empty()) finishEncounter();
-        awardKills(defeated);
-    }
+    settleDeaths();
 }

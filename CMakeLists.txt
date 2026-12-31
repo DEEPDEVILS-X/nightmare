@@ -21,6 +21,12 @@ if(MSVC)
 endif()
 
 enable_testing()
+# Numeric rules only. Balance.h uses raylib types, but no library or window is needed.
+add_executable(balance_tests tests/BalanceTests.cpp)
+target_include_directories(balance_tests PRIVATE src third_party/raylib/src)
+target_compile_features(balance_tests PRIVATE cxx_std_17)
+add_test(NAME balance COMMAND balance_tests)
+
 add_executable(viewport_tests tests/ViewportTests.cpp ${game_rules})
 target_include_directories(viewport_tests PRIVATE src)
 target_compile_features(viewport_tests PRIVATE cxx_std_17)

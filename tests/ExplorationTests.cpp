@@ -76,7 +76,8 @@ void route() {
     check(g.currentRoom().cleared && g.combat.enemies.empty(), "safe revisit");
     cross(g,18,420,0,{1060,420});
     cross(g,1102,420,1,{60,420});
-    check(g.kills==1 && g.visitedCount()==3 && !g.player.isInvincible(), "no duplicate kills");
+    check(g.kills==1 && g.experience.xp==10 && g.visitedCount()==3 &&
+          !g.player.isInvincible(), "no duplicate kills or XP");
     cross(g,1102,420,2,{60,420});
     check(g.combat.enemies.size()==2 && g.locked(), "second battle");
     g.combat.enemies.front()->takeDamage(999);
@@ -123,17 +124,21 @@ void transition() {
     tick(g);
     tick(g,true);
     check(g.currentRoom().id==1 && !g.player.rolling() && g.player.cooldown()==cooldown, "stop roll only");
-    check(g.player.usingBow() && g.player.health()==90 && g.player.attributes().ranged().damage==23, "keep stats");
+    check(g.player.usingBow() && g.player.health()==90 && g.player.attributes().ranged().damage==22, "keep stats");
     g.player.attack(g.combat);
     check(g.combat.arrows.empty() && g.combat.shots.empty() && g.combat.slashLeft==0 &&
           g.combat.slashContacts.empty(), "weapon cooldown and transient cleanup");
     for (int i=0;i<14;++i) tick(g,false,{},.05f);
     check(g.player.isInvincible(),"protected for 0.70 seconds");
     tick(g,false,{},.05f);
+    g.player.upgrade(Upgrade::Contract);
+    g.experience.gain(30);
     g.player.takeHit(999);
     g.combat.enemies.front()->takeDamage(999);
     tick(g);
     check(g.screen==Screen::Defeat && !g.currentRoom().cleared, "death priority");
+    check(g.player.health()==0 && g.kills==1 && g.experience.level==2 &&
+          g.experience.pending==1, "count death once without healing or opening level panel");
     g.returnToTitle();
     g.start();
     check(g.exploring() && g.kills==0 && g.combat.enemies.empty(), "safe Enter");

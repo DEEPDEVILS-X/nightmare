@@ -216,7 +216,16 @@ void drawCombat(const Combat& combat) {
     }
     drawTrail();
     drawSlash(combat);
+    if (combat.bellFlash>0) {
+        float r=combat.bellRadius;
+        DrawRing(combat.bellOrigin,r-5,r,0,360,64,Fade(mint,combat.bellFlash*4));
+    }
     for (const Arrow& arrow : combat.arrows) {
+        if (arrow.target) {
+            DrawLineEx(arrow.tip,Vector2Subtract(arrow.tip,Vector2Scale(arrow.direction,24)),5,VIOLET);
+            DrawPoly(arrow.tip,4,7,0,WHITE);
+            continue;
+        }
         Vector2 tail = Vector2Subtract(arrow.tip,Vector2Scale(arrow.direction,30));
         DrawLineEx(tail,Vector2Subtract(tail,Vector2Scale(arrow.direction,15)),2,Fade(mint,0.38f));
         Vector2 base = Vector2Subtract(arrow.tip,Vector2Scale(arrow.direction,12));
@@ -298,10 +307,14 @@ void handleInput(Room& game, const Viewport& view, Menu& menu) {
         }
         if (IsKeyPressed(KEY_ESCAPE)) menu.act(game,MenuAction::Back);
         else if (IsKeyPressed(KEY_ENTER)) menu.act(game,MenuAction::Accept);
-        else if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_DOWN)) menu.act(game,MenuAction::Move);
+        else if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_DOWN)) {
+            if (game.screen==Screen::Paused && !menu.confirming)
+                menu.act(game,IsKeyPressed(KEY_UP) ? MenuAction::Previous : MenuAction::Next);
+            else menu.act(game,MenuAction::Move);
+        }
         else if (IsKeyPressed(KEY_S)) menu.act(game,MenuAction::Settings);
         else if (IsKeyPressed(KEY_T)) menu.act(game,MenuAction::Title);
-        else if (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_RIGHT)) menu.act(game,MenuAction::Language);
+        else if (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_RIGHT)) menu.act(game,game.screen==Screen::Paused ? MenuAction::Move : MenuAction::Language);
 #ifndef NDEBUG
         else if (game.screen==Screen::Title && !menu.settings) {
             if (IsKeyPressed(KEY_F4)) game.testElite(4);
@@ -334,6 +347,8 @@ void handleInput(Room& game, const Viewport& view, Menu& menu) {
         return;
     }
     if (IsKeyPressed(KEY_ESCAPE)) {
+        menu.page=0;
+        menu.selected=0;
         game.pauseOrResume();
         return;
     }
@@ -345,7 +360,7 @@ void handleInput(Room& game, const Viewport& view, Menu& menu) {
     const auto mouse = view.toWorld(GetMousePosition());
     game.update(GetFrameTime(), movement, mouse.value_or(Vector2{}), IsMouseButtonPressed(MOUSE_BUTTON_RIGHT),
                 IsKeyPressed(KEY_Q), IsMouseButtonDown(MOUSE_BUTTON_LEFT), mouse.has_value(), IsKeyDown(KEY_E),
-                IsKeyPressed(KEY_R));
+                IsKeyPressed(KEY_R), IsKeyPressed(KEY_C));
 }
 } // namespace
 

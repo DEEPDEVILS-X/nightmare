@@ -40,13 +40,23 @@ int main() {
     };
     check(Language::chineseSize(14)>=20);
     fits(TextFormat(Language::tr("HP %d / %d"),100,100),16,116);
-    fits(TextFormat(Language::tr("[R] POTIONS  %d/%d"),1,3),17,180);
+    fits(TextFormat(Language::tr("[R] %d POTIONS  +%d"),12,59),17,180);
     fits(TextFormat(Language::tr("LV %d"),99),17,68);
     fits(TextFormat(Language::tr("XP %d/%d"),999,999),15,116);
     fits(Language::tr("DEFEAT FOES FOR XP"),14,180);
     fits(Language::tr("Quit without saving progress?"),28,550);
     fits(Language::tr("LANGUAGE   < English >"),23,330);
     fits(Language::tr("SWORD"),18,78);
+    auto reach=TextFormat(Language::tr("U04 Long Arms   Melee range +%.0f/level"),Balance::rangeBonus);
+    fits(TextFormat("%s   1 -> 2",reach),12,398);
+    auto radius=TextFormat(Language::tr("%s radius: %.0f -> %.0f px"),Language::tr("SCYTHE"),126.,140.);
+    check(std::string(radius)=="缝肉镰攻击半径 126 -> 140 像素");
+    fits(radius,17,398);
+    fits(Language::tr("[Q] RANGED"),14,132);
+    fits(Language::tr("[C] NEXT"),14,132);
+    check(std::string(Language::tr("PASSIVES"))=="被动效果");
+    for (auto card : Balance::blessings)
+        check(std::string(Language::tr(card.label))!=card.label);
     check(Language::chinese());
     check(std::string(Language::tr("Quit without saving progress?"))=="退出后不保存进度，确认退出？");
     check(std::string(Language::tr("YES"))=="是的" && std::string(Language::tr("NO"))=="不是");
@@ -64,7 +74,10 @@ int main() {
     act(A::Accept);
     check(menu.settings && game.screen==Screen::Title);
     act(A::Language);
+    for (auto card : Balance::blessings)
+        check(std::string(Language::tr(card.label))==card.label);
     check(!Language::chinese() && std::string(Language::tr("YES"))=="YES");
+    check(std::string(Language::tr("[C] NEXT"))=="[C] NEXT");
     act(A::Accept);
     check(Language::chinese());
     act(A::Back);
@@ -83,7 +96,20 @@ int main() {
     game.kills=3;
     game.player.upgrade(Upgrade::Scythe);
     game.pauseOrResume();
+    for (int i=0;i<19;++i) game.player.upgrade(Upgrade::Crossbow);
+    game.player.upgrade(Upgrade::Contract);
+    game.player.upgrade(Upgrade::Damage);
+    auto before=game.player.current(true).number;
+    check(Menu::equipmentPages(game.player)==4 && Menu::pages(game.player)==5);
+    act(A::Previous);
+    check(menu.page==4 && Menu::passives(game.player.attributes()).size()==2);
+    act(A::Next);
+    check(menu.page==0);
+    act(A::Next);
+    check(menu.page==1 && game.player.current(true).number==before && game.player.usingBow());
     act(A::Title);
+    act(A::Next);
+    check(menu.page==1);
     check(menu.confirming && menu.selected==1);
     act(A::Accept);
     check(!menu.confirming && game.screen==Screen::Paused);
@@ -92,7 +118,7 @@ int main() {
     act(A::Back);
     check(!menu.confirming && game.screen==Screen::Paused && game.kills==3);
     act(A::Back);
-    check(game.screen==Screen::Battle && game.player.attributes().meleeId==WeaponId::Scythe);
+    check(menu.page==0 && game.screen==Screen::Battle && game.player.attributes().meleeId==WeaponId::Scythe);
     game.pauseOrResume();
     act(A::Move);
     act(A::Accept);

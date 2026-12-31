@@ -7,10 +7,16 @@
 
 using namespace Balance;
 
-void Enemy::takeDamage(int damage) {
-    if (hp == 0) return;
-    hp = std::max(0, hp - damage);
-    flash = hitFlash;
+DamageResult Enemy::takeDamage(int damage, UnitId attacker) {
+    auto result = reduceHealth(hp,damage,attacker);
+    if (result.lostHp>0) flash = hitFlash;
+    return result;
+}
+
+int Enemy::xpReward() const {
+    if (kind==EnemyKind::Elite) return eliteXP;
+    if (kind==EnemyKind::Boss) return bossXP;
+    return normalXP;
 }
 
 void Enemy::face(Vector2 point) {
@@ -34,7 +40,7 @@ void Enemy::strike(Player& player,int damage) {
     float distance=Vector2Length(offset);
     if (distance<=meleeRange &&
         Vector2DotProduct(aim,offset)>=distance*std::cos(meleeAngle*.5f*DEG2RAD))
-        player.takeHit(damage);
+        player.takeHit(damage,id,this);
 }
 
 Vector2 Enemy::shotDirection(int index) const {
@@ -42,7 +48,7 @@ Vector2 Enemy::shotDirection(int index) const {
 }
 
 void Enemy::fire(std::vector<Shot>& shots,int damage) const {
-    for (int i=0;i<shotCount;++i) shots.push_back({center,shotDirection(i),damage});
+    for (int i=0;i<shotCount;++i) shots.push_back({center,shotDirection(i),damage,ordinary.shotSpeed,id});
 }
 
 void Chaser::update(float dt, Player& player, std::vector<Shot>&) {
@@ -50,11 +56,11 @@ void Chaser::update(float dt, Player& player, std::vector<Shot>&) {
     if (phase == Phase::Recover && timer <= 0.000001f) phase = Phase::Chase;
     if (phase == Phase::Chase && approach(dt,player.position())) {
         phase=Phase::Windup;
-        timer=windup;
+        timer=ordinary.windup;
     } else if (phase == Phase::Windup && timer <= 0.000001f) {
-        strike(player,enemyDamage);
+        strike(player,ordinary.damage);
         phase=Phase::Recover;
-        timer=meleeRecovery;
+        timer=ordinary.meleeRecovery;
     }
 }
 
@@ -64,22 +70,21 @@ void Shooter::update(float dt, Player& player, std::vector<Shot>& shots) {
     if (timer > 0.000001f) return;
     if (phase == Phase::Track) {
         phase = Phase::Locked;
-        timer = lockTime;
+        timer = ordinary.lockTime;
     } else if (phase == Phase::Locked) {
-        fire(shots,enemyDamage);
+        fire(shots,ordinary.damage);
         phase = Phase::Recover;
-        timer = shotRecovery;
+        timer = ordinary.shotRecovery;
     } else {
         face(player.position());
         phase = Phase::Track;
-        timer = trackTime;
+        timer = ordinary.trackTime;
     }
 }
 
 Elite::Elite(Vector2 spawn,Type kind)
-    : Enemy(spawn,kind==Type::Eye,kind==Type::Hound ? hound.hp :
+    : Enemy(spawn,EnemyKind::Elite,kind==Type::Eye,kind==Type::Hound ? hound.hp :
             kind==Type::Eye ? invertedEye.hp : executioner.hp), type(kind) {
-    elite=true;
     if (type==Type::Eye) shotCount=3;
     if (type==Type::Executioner) {
         shotCount=5;
@@ -139,7 +144,7 @@ void Elite::update(float dt, Player& player, std::vector<Shot>& shots) {
 }
 
 Boss::Boss(Vector2 playerPosition, Vector2 spawn, int health)
-    : Enemy(spawn, false, health) {
+    : Enemy(spawn, EnemyKind::Boss, false, health) {
     hitRadius = bossRadius;
     lockDash(playerPosition);
 }
@@ -168,7 +173,7 @@ void Boss::update(float dt, Player& player, std::vector<Shot>& shots) {
         float step = Vector2Distance(previous, center);
         Vector2 closest = Vector2Add(previous, Vector2Scale(aim, std::clamp(along, 0.0f, step)));
         if (!dashHit && !player.isInvincible() && Vector2Distance(closest, player.position()) <= hitRadius + radius) {
-            player.takeHit(bossDamage);
+            player.takeHit(bossDamage,id,this);
             dashHit = true;
         }
         if (Vector2Distance(center, destination) < 0.001f) {
@@ -195,7 +200,7 @@ void Boss::update(float dt, Player& player, std::vector<Shot>& shots) {
         break;
     case State::WarnBurst:
         for (int i = 0; i < burstCount; ++i)
-            shots.push_back({center, burstDirection(i), bossDamage, burstSpeed});
+            shots.push_back({center, burstDirection(i), bossDamage, burstSpeed, id});
         state = State::AfterBurst;
         timer = bossRecovery;
         break;
