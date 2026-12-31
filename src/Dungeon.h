@@ -22,11 +22,13 @@ struct Room {
     bool claimed = false;
     std::vector<Upgrade> shrineOffers;
     std::vector<Upgrade> chestOffers;
+    std::size_t masteryTarget=0;
+    bool eliteShrine=false;
 
     // Preserve the encounter kind for XP and revisit checks.
     Kind objectKind() const {
         if (kind!=Kind::Elite || !cleared) return kind;
-        return shrineOffers.empty() ? Kind::Chest : Kind::Shrine;
+        return eliteShrine ? Kind::Shrine : Kind::Chest;
     }
 
     int neighbor(Direction direction) const {

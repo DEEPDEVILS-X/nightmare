@@ -33,6 +33,7 @@ void go(Room& g, int target) {
 
 struct Totals {
     int rooms=0, ordinary=0, elites=0, bosses=0, kills=0;
+    int xp=0;
     Art::Visuals scene;
     Screen previous=Screen::Title;
     int starts=0;
@@ -70,7 +71,7 @@ void visit(Room& g, Totals& totals, bool full) {
     ++totals.rooms;
     tick(g);
     check(g.screen==Screen::Battle && r.visited && !r.cleared,"premature settlement");
-    check((g.liveBoss()!=nullptr)==(r.kind==Kind::Boss),"boss visibility");
+    check(!g.liveBoss(),"no boss before guards");
     totals.observe(g);
     if (r.kind==Kind::Battle || r.kind==Kind::Entrance) {
         g.combat.slashLeft=Balance::slashDuration;
@@ -87,14 +88,13 @@ void visit(Room& g, Totals& totals, bool full) {
     int count=int(g.combat.enemies.size());
     if (r.kind==Kind::Battle) {
         ++totals.ordinary;
-        check(count>=(n<=2 ? 1 : 2) && count<=(n<=2 ? 2 : n<=5 ? 3 : 4),"ordinary count");
+        check(count>=3 && count<=6,"opening wave");
     } else if (r.kind==Kind::Elite) {
         ++totals.elites;
-        check((n==4 || n==6 || n==8) && count==1 && g.combat.enemies[0]->elite,"single elite");
+        check((n==4 || n==6 || n==8) && count==(n==8 ? 3 : 2),"elite guards");
     } else if (r.kind==Kind::Boss) {
         ++totals.bosses;
-        check((n==5 || n==10) && count==1 && !g.hasStairs(),"boss room");
-        check(g.liveBoss()->hp==(n==5 ? 360 : 680) && g.liveBoss()->maxHp==g.liveBoss()->hp,"boss hp");
+        check((n==5 || n==10) && count==(n==5 ? 2 : 3) && !g.hasStairs(),"boss guards");
         int back=0;
         while (back<4 && r.neighbors[back]<0) ++back;
         constexpr Vector2 doors[]={{560,18},{1102,420},{560,822},{18,420}};
@@ -130,27 +130,85 @@ void visit(Room& g, Totals& totals, bool full) {
     }
     if (count>0) {
         check(g.locked(),"missing lock");
-        int ranged=0;
-        for (const auto& e : g.combat.enemies) {
-            if (e->ranged) ++ranged;
-            check(Balance::insideRoom(e->center,e->hitRadius),"spawn out of bounds");
-            for (const auto& other : g.combat.enemies) if (other!=e)
-                check(Vector2Distance(e->center,other->center)>e->hitRadius+other->hitRadius,"spawn overlap");
-            e->takeDamage(999);
+        constexpr int expectedCounts[10][6]={
+            {3,4},{4,5},{4,5,6},{5,6},{5,6,7,6},{6,7,8},
+            {7,8,7,8,9},{8,9,8,10},{8,9,10,9,10,11},{9,10,11,10,11,12}};
+        int index=0;
+        for (int k=0;k<r.id;++k) if (g.currentFloor().rooms[k].kind==Kind::Battle) ++index;
+        bool ordinary=r.kind==Kind::Battle;
+        int total=ordinary ? expectedCounts[n-1][index] : count+1;
+        int first=ordinary && total>=7 ? (total+1)/2 : count;
+        check(count==first,"first wave size");
+        int killed=0;
+        while (killed<total) {
+            bool leader=!ordinary && killed>0;
+            int size=int(g.combat.enemies.size());
+            check(size>0 && size==(killed ? total-first : first),"spawn exact count");
+            if (r.kind!=Kind::Boss || killed)
+                for (auto& e:g.combat.enemies)
+                    check(Vector2Distance(e->center,g.player.position())>=260,"player clearance");
+            int ranged=0;
+            for (auto& e:g.combat.enemies) {
+                check(Balance::insideRoom(e->center,e->hitRadius),"inside");
+                for (auto& other:g.combat.enemies) if (other!=e)
+                    check(Vector2Distance(e->center,other->center)>=110,"spacing");
+                if (leader) {
+                    if (r.kind==Kind::Boss) check(g.liveBoss() && e->hp==(n==5 ? 1600 : 3400) && e->maxHp==e->hp,"boss hp");
+                    else check(e->elite,"elite after guards");
+                } else {
+                    check(e->hp==(e->ranged ? 116+12*(n-1) : 144+16*(n-1)),"floor hp");
+                    if (e->ranged) {
+                        check(std::abs(e->timer-(.70f-.02f*(n-1)+.22f*ranged))<.0001f,"stagger");
+                        ++ranged;
+                    }
+                }
+                e->takeDamage(e->hp);
+            }
+            if (!leader) {
+                bool last=ordinary && (index==5 || !expectedCounts[n-1][index+1]);
+                int expected=ordinary ? (n==1 && !index ? 0 : (size+1)/3) : 1;
+                if (killed && n>=7 && last) ++expected;
+                check(ranged==expected,"shooter composition");
+            }
+            killed+=size;
+            int xp=leader ? (r.kind==Kind::Elite ? 30 : 100) : size*10;
+            Experience expected=g.experience;
+            expected.gain(xp);
+            totals.xp+=xp;
+            totals.kills+=size;
+            g.combat.shots.push_back({{500,300},{1,0}});
+            tick(g);
+            totals.observe(g);
+            check(g.experience.level==expected.level && g.experience.xp==expected.xp &&
+                  g.experience.pending==expected.pending && g.kills==totals.kills,"single settlement");
+            while (g.screen==Screen::LevelUp) {
+                check(g.experience.pending>0 && g.offers().size()==3,"level options");
+                g.choose(0);
+            }
+            totals.observe(g);
+            if (killed<total) {
+                check(g.locked() && !r.cleared && !g.nearObject() && !g.hasStairs() &&
+                      g.combat.shots.empty() && r.chestOffers.empty() && r.shrineOffers.empty(),"no early rewards");
+                auto delay=g.warningTime();
+                check(delay==(ordinary ? .75f : .9f) && int(g.spawnWarnings().size())==total-killed,"warnings");
+                if (ordinary && n==10) {
+                    auto point=g.spawnWarnings().front();
+                    g.player.enterRoom(point,false);
+                    tick(g,false,{},.05f);
+                    check(g.warningTime()==delay && g.locked(),"unsafe wave restarts warning");
+                    for (auto p:g.spawnWarnings()) check(Vector2Distance(point,p)>=260,"unsafe point replaced");
+                }
+                g.pauseOrResume();
+                tick(g,false,{},.05f);
+                g.pauseOrResume();
+                check(g.warningTime()==delay,"paused wave");
+                for (int frame=0;frame<(ordinary ? 15 : 18);++frame) {
+                    check(g.locked() && g.combat.enemies.empty() && g.nearbyDoor()<0,"lock in gap");
+                    tick(g,false,{},.05f);
+                }
+                check(g.spawnWarnings().empty() && g.kills==totals.kills,"no duplicate kills");
+            }
         }
-        check(ranged<=2,"ranged cap");
-        Experience expected=g.experience;
-        expected.gain(count*(r.kind==Kind::Elite ? 30 : r.kind==Kind::Boss ? 100 : 10));
-        totals.kills+=count;
-        tick(g);
-        totals.observe(g);
-        check(g.experience.level==expected.level && g.experience.xp==expected.xp &&
-              g.experience.pending==expected.pending,"experience by enemy type");
-        while (g.screen==Screen::LevelUp) {
-            check(g.experience.pending>0 && g.offers().size()==3,"level options");
-            g.choose(0);
-        }
-        totals.observe(g);
         check(!g.locked() && !g.liveBoss() && r.cleared && g.kills==totals.kills,"clear once");
         if (r.kind==Kind::Boss && n==10) {
             check(g.screen==Screen::Victory && !g.hasStairs(),"final victory");
@@ -260,15 +318,23 @@ void eliteRoom(int floor,int option) {
     g.testElite(floor);
     const auto& r=g.currentRoom();
     const int rooms=g.roomCount();
-    check(r.kind==Kind::Elite && g.locked() && g.combat.enemies.size()==1,"debug elite spawn");
+    int guards=floor==8 ? 3 : 2;
+    check(r.kind==Kind::Elite && g.locked() && int(g.combat.enemies.size())==guards,"debug guards");
+    for (auto& e:g.combat.enemies) e->takeDamage(999);
+    tick(g);
+    check(g.locked() && !r.cleared && !g.nearObject(),"no guard reward");
+    for (int i=0;i<18;++i) tick(g,false,{},.05f);
+    check(g.combat.enemies.size()==1,"debug elite spawn");
     check(!g.nearObject() && r.chestOffers.empty() && r.shrineOffers.empty(),"no early reward");
     auto& enemy=*g.combat.enemies.front();
-    check(enemy.elite && enemy.hp==enemy.maxHp && enemy.hp==(floor==4 ? 240 : floor==6 ? 300 : 420),"elite hp");
+    check(enemy.elite && enemy.hp==enemy.maxHp && enemy.hp==(floor==4 ? 760 : floor==6 ? 1080 : 1520),"elite hp");
     for (int i=0;i<16;++i) tick(g,false,{},.05f);
     g.player.takeHit(25);
-    enemy.takeDamage(999);
+    enemy.takeDamage(enemy.hp);
     tick(g);
-    check(g.kills==1 && g.experience.xp==30 && !g.locked() && r.cleared && !r.claimed,"one kill");
+    check(g.screen==Screen::LevelUp,"elite level");
+    g.pauseOrResume();
+    check(g.kills==guards+1 && g.experience.xp==guards*10-10 && !g.locked() && r.cleared && !r.claimed,"elite XP");
     check(g.roomCount()==rooms && g.nearObject() && g.combat.shots.empty(),"reward in same room");
     auto kind=floor==6 ? Kind::Shrine : Kind::Chest;
     check(Minimap::build(g).cells.at(r.id).icon==kind,"reward icon");
@@ -288,9 +354,11 @@ void eliteRoom(int floor,int option) {
     g.pauseOrResume();
     int parent=*std::max_element(r.neighbors.begin(),r.neighbors.end());
     go(g,parent);
-    for (auto& e:g.combat.enemies) e->takeDamage(999);
-    tick(g);
-    while (g.screen==Screen::LevelUp) g.choose(g.offers()[0]==U::Health ? 1 : 0);
+    for (int i=0;i<25 && g.locked();++i) {
+        for (auto& e:g.combat.enemies) e->takeDamage(999);
+        tick(g,false,{},.05f);
+        while (g.screen==Screen::LevelUp) g.choose(g.offers()[0]==U::Health ? 1 : 0);
+    }
     int kills=g.kills;
     auto revisit=[&] {
         go(g,r.id);
@@ -323,8 +391,66 @@ void eliteRoom(int floor,int option) {
 }
 #endif
 
-void run(bool full) {
+void waveState() {
+    Room g(93);
+    g.start();
+    // Exercise a two-wave battle using the seventh-floor table in the first map.
+    g.floorNumber=7;
+    g.player.upgrade(Upgrade::Seal);
+    g.player.upgrade(Upgrade::Contract);
+    g.player.upgrade(Upgrade::Frenzy);
+    go(g,1);
+    check(g.player.shields()==1 && g.combat.enemies.size()==4,"fresh battle");
+    for (int i=0;i<15;++i) tick(g,false,{},.05f);
+    g.player.takeHit(10);
+    for (int i=0;i<11;++i) tick(g,false,{},.05f);
+    g.player.takeHit(20);
+    for (auto& e:g.combat.enemies) e->takeDamage(999);
+    tick(g);
+    check(g.screen==Screen::LevelUp && g.locked() && g.player.health()==80 &&
+          g.player.attributes().frenzyRooms==2,"no settlement between waves");
+    g.pauseOrResume();
+    auto pos=g.player.position();
+    tick(g,false,{1,0},.05f);
+    check(g.player.position().x>pos.x,"free movement between waves");
+    auto left=g.warningTime();
+    g.openLevelUp();
+    tick(g,false,{},.05f);
+    check(g.screen==Screen::LevelUp && g.warningTime()==left,"deferred level freezes timer");
+    g.pauseOrResume();
+    for (int i=0;i<14;++i) tick(g,false,{},.05f);
+    check(g.combat.enemies.size()==3 && !g.player.isInvincible() && !g.player.shields(),"no wave entry bonuses");
+    for (auto& e:g.combat.enemies) e->takeDamage(999);
+    tick(g);
+    tick(g);
+    check(!g.locked() && g.player.health()==90 && g.player.attributes().frenzyRooms==1 &&
+          g.kills==7,"exactly one room settlement");
+}
+
+void enemyGrowth() {
+    Player p;
+    Combat c;
+    Shooter shooter({200,200},Balance::floorStats(10,true),2);
+    shooter.update(.95f,p,c.shots);
+    check(shooter.phase==Phase::Track,"third shooter delayed");
+    shooter.update(.01f,p,c.shots);
+    check(shooter.phase==Phase::Locked && c.shots.empty(),"third shooter locked");
+    shooter.update(.45f,p,c.shots);
+    check(c.shots.size()==1 && c.shots[0].speed==254 && c.shots[0].damage==17,"floor ten projectile");
+    Chaser melee({500,420},Balance::floorStats(10,false));
+    melee.update(0,p,c.shots);
+    melee.update(.41f,p,c.shots);
+    check(p.health()==83 && melee.phase==Phase::Recover,"floor ten melee");
+    c.shots.clear();
+    for (int i=0;i<2;++i) c.enemies.push_back(std::make_unique<Chaser>(Vector2{200,200},Balance::floorStats(10,false)));
+    c.update(.05f,p,true);
+    float gap=Vector2Distance(c.enemies[0]->center,c.enemies[1]->center);
+    check(gap>0 && gap<10,"soft separation from coincident centers");
+}
+
+void run(bool full,int variant) {
     Room g(123);
+    g.testLayout={variant%4,variant>=4};
     g.start();
     g.player.takeHit();
     Totals totals;
@@ -348,6 +474,8 @@ void run(bool full) {
     }
     check(g.screen==Screen::Victory && totals.bosses==2 && totals.ordinary==(full ? 37 : 28) &&
           totals.elites==(full ? 3 : 0) && totals.rooms==(full ? 80 : 48),"route totals");
+    check(g.kills==(full ? 298 : 205) && totals.xp==(full ? 3220 : 2230) &&
+          g.experience.level==(full ? 23 : 18) && g.experience.xp==(full ? 30 : 190),"route budget");
     g.experience.pending=1;
     g.openLevelUp();
     auto elapsed=totals.scene.eventTime;
@@ -369,17 +497,21 @@ void run(bool full) {
 
 int main() {
     try {
-        run(false);
-        run(true);
+        enemyGrowth();
+        waveState();
+        for (int v=0;v<8;++v) { run(false,v); run(true,v); }
 #ifndef NDEBUG
         for (int floor : {4,6,8}) for (int i=0;i<2;++i) eliteRoom(floor,i);
         Room g(7);
         g.testBoss(10);
+        for (auto& e:g.combat.enemies) e->takeDamage(999);
+        tick(g);
+        for (int i=0;i<18;++i) tick(g,false,{},.05f);
         Totals death;
         death.observe(g);
         for (int i=0;i<16;++i) tick(g,false,{},.05f);
         g.player.takeHit(999);
-        g.combat.enemies.at(0)->takeDamage(999);
+        g.combat.enemies.at(0)->takeDamage(g.combat.enemies.at(0)->hp);
         tick(g);
         death.observe(g);
         check(death.scene.event==Art::Event::None,"death never plays reflection");
@@ -393,7 +525,7 @@ int main() {
         g.start();
         check(g.floorNumber==1 && !g.locked() && g.player.health()==100 && g.kills==0,"retry after death");
 #endif
-        std::cout << "run checks=" << checks << " main=48 full=80 fights=42 failures=0\n";
+        std::cout << "run checks=" << checks << " layouts=80 main=205/2230 full=298/3220 failures=0\n";
     } catch (const std::exception& e) {
         std::cerr << "After " << checks << " checks: " << e.what() << '\n';
         return 1;

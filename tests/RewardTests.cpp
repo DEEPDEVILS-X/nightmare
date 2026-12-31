@@ -2,6 +2,7 @@
 #include "Minimap.h"
 #include <cmath>
 #include <iostream>
+#include <set>
 #include <stdexcept>
 
 namespace {
@@ -22,6 +23,15 @@ void pressAt(Room& g,Vector2 p) {
     tick(g,true);
 }
 
+#ifndef NDEBUG
+void clearGuards(Room& g) {
+    for (auto& e:g.combat.enemies) e->takeDamage(999);
+    tick(g);
+    for (int i=0;i<18;++i) g.update(.05f,{},{},false,false,false);
+    check(g.locked() && g.combat.enemies.size()==1,"leader arrival");
+}
+#endif
+
 void approach(Room& g) {
     g.start();
     for (int i=1;i<=2;++i) {
@@ -29,6 +39,7 @@ void approach(Room& g) {
         check(g.locked() && g.currentRoom().id==i,"first floor battle");
         for (auto& e : g.combat.enemies) e->takeDamage(999);
         tick(g);
+        if (g.screen==Screen::LevelUp) g.pauseOrResume();
         check(g.screen==Screen::Battle && !g.locked(),"no clear reward");
     }
     pressAt(g,{560,18});
@@ -74,7 +85,7 @@ void potions() {
 void reachChest(Room& g) {
     g.start();
     pressAt(g,{1102,420});
-    g.combat.enemies.at(0)->takeDamage(999);
+    for (auto& e:g.combat.enemies) e->takeDamage(999);
     tick(g);
     pressAt(g,{560,18});
     check(g.currentRoom().kind==Dungeon::Kind::Chest,"chest room");
@@ -89,16 +100,19 @@ void cachedWeapon() {
     g.player.upgrade(saved.at(1));
     g.player.cycleWeapon();
     pressAt(g,Balance::playerSpawn);
-    check(g.offers()==std::vector<Upgrade>{saved[0]},"remove cached duplicate without reroll");
+    check(g.offers()==std::vector<Upgrade>{saved[0],saved[2]},"remove cached duplicate without reroll");
     g.choose(0);
     check(g.currentRoom().claimed,"other reward remains available");
 #ifndef NDEBUG
     for (int floor : {4,8}) {
         g.testElite(floor);
+        clearGuards(g);
         g.player.upgrade(floor==4 ? Upgrade::HeavyBlade : Upgrade::ThousandEyes);
         g.player.cycleWeapon();
-        g.combat.enemies.at(0)->takeDamage(999);
+        auto& elite=*g.combat.enemies.at(0);
+        elite.takeDamage(elite.hp);
         tick(g);
+        g.pauseOrResume();
         pressAt(g,Balance::playerSpawn);
         check(g.offers()==std::vector<Upgrade>{floor==4 ? Upgrade::Contract : Upgrade::Sacrifice},
               "elite chest excludes stored weapon");
@@ -113,10 +127,9 @@ void chests() {
     check(g.screen==Screen::Battle,"chest range");
     pressAt(g,{612,420});
     auto choices=g.offers();
-    check(g.screen==Screen::Chest && choices.size()==2 && choices[0]==Upgrade::Potion &&
-          choices[1]!=choices[0] && choices[1]!=Upgrade::Heart,"floor one potion and no full heal");
-    g.choose(2);
-    check(!g.currentRoom().claimed && g.screen==Screen::Chest,"no third item");
+    check(g.screen==Screen::Chest && choices==std::vector<Upgrade>{Upgrade::Potion,Upgrade::HolySword,Upgrade::PoisonBow},"first chest");
+    g.choose(3);
+    check(!g.currentRoom().claimed && g.screen==Screen::Chest,"no fourth item");
     g.pauseOrResume();
     tick(g,true);
     check(g.screen==Screen::Battle,"held E cannot reopen");
@@ -133,18 +146,24 @@ void chests() {
           Minimap::build(g).cells.at(4).claimed && !g.currentFloor().rooms[5].claimed,"one claim only");
 
     reachChest(g);
+    for (auto id : {Upgrade::HolySword,Upgrade::BellHammer,Upgrade::TwinBlades,Upgrade::Spear,Upgrade::SoulWheel})
+        g.player.upgrade(id);
     g.player.upgrade(Upgrade::Scythe);
+    g.player.upgrade(Upgrade::PoisonBow);
+    g.player.upgrade(Upgrade::BlastCrossbow);
+    g.player.upgrade(Upgrade::Ricochet);
     g.player.upgrade(Upgrade::Crossbow);
     for (int i=0;i<3;++i) g.player.upgrade(Upgrade::Whetstone);
     check(g.player.upgrade(Upgrade::Whetstone) && g.player.attributes().melee().damage==60 &&
           g.player.attributes().ranged().damage==30,"four stones");
     g.player.upgrade(Upgrade::Frenzy);
     pressAt(g,Balance::playerSpawn);
-    check(g.offers().size()==2 && g.offers()[0]==Upgrade::Potion && !weaponReward(g.offers()[1]) &&
-          g.offers()[1]!=Upgrade::Potion,"two different items after collecting all ordinary weapons");
+    check(g.offers().size()==3 && g.offers()[0]==Upgrade::Potion && !weaponReward(g.offers()[1]) &&
+          !weaponReward(g.offers()[2]) && g.offers()[1]!=g.offers()[2] &&
+          g.offers()[1]!=Upgrade::Potion && g.offers()[2]!=Upgrade::Potion,"three different items after collecting all ordinary weapons");
     auto saved=g.offers();
-    g.choose(2);
-    check(!g.currentRoom().claimed,"invalid third option");
+    g.choose(3);
+    check(!g.currentRoom().claimed,"invalid fourth option");
     g.pauseOrResume();
     g.player.upgrade(Upgrade::Potion);
     g.player.upgrade(Upgrade::Potion);
@@ -153,8 +172,8 @@ void chests() {
           "potion still available without reroll");
     g.choose(1);
     g.choose(1);
-    check(g.currentRoom().claimed && g.player.collection(false).size()==2 &&
-          g.player.collection(true).size()==2,"item-only chest keeps collection unchanged");
+    check(g.currentRoom().claimed && g.player.collection(false).size()==6 &&
+          g.player.collection(true).size()==6,"item-only chest keeps collection unchanged");
     check(g.player.upgrade(Upgrade::Crystal) && g.player.health()==105 &&
           g.player.attributes().maxHp==105,"single crystal");
     reachChest(g);
@@ -168,7 +187,7 @@ void chests() {
     for (int i=0;i<3;++i) g.player.upgrade(Upgrade::Whetstone);
     g.player.upgrade(Upgrade::Frenzy);
     pressAt(g,Balance::playerSpawn);
-    check(g.offers().size()==2 && g.offers()[0]==Upgrade::Potion,"first floor priority");
+    check(g.offers().size()==3 && g.offers()[0]==Upgrade::Potion,"first floor priority");
     drink(g);
     check(s.hp==90 && s.potions==1,"chest panel blocks potion");
     g.pauseOrResume();
@@ -197,7 +216,8 @@ void frenzy() {
     g.combat.enemies.front()->takeDamage(999);
     tick(g);
     check(s.frenzyRooms==2,"partial combat");
-    g.combat.enemies.front()->takeDamage(999);
+    g.pauseOrResume();
+    for (auto& e:g.combat.enemies) e->takeDamage(999);
     tick(g);
     check(s.frenzyRooms==1,"first clear");
     g.experience.gain(10);
@@ -243,7 +263,7 @@ void growth() {
     check(s.frenzyRooms==4 && s.melee().damage==40,"extend duration only");
     for (auto card: Balance::blessings)
         for (int i=0;i<31;++i) check(s.apply(card.id),"repeatable shared upgrades");
-    check(s.maxHp==658 && s.hp==658 && s.speed==716 && s.melee().reach==524 &&
+    check(s.maxHp==658 && s.hp==658 && s.speed==716 && s.melee().reach==559 &&
           s.ranged().arrows==32 && s.melee().damage==164,"unlimited stats");
     Player player;
     player.upgrade(U::Seal);
@@ -318,7 +338,7 @@ void sharedDraws() {
         check(cards.size()==3 && cards[0]!=cards[1] && cards[0]!=cards[2] && cards[1]!=cards[2],
               "unique cards");
         check(Balance::blessingIndex(cards[0])<8 && Balance::blessingIndex(cards[1])>=8 &&
-              Balance::blessingIndex(cards[1])<19 && Balance::blessingIndex(cards[2])<19,"implemented pool");
+              Balance::blessingIndex(cards[1])<19 && (cards[2]==Upgrade::Mastery || Balance::blessingIndex(cards[2])<19),"implemented pool");
         a.pauseOrResume();
         pressAt(a,{1102,420});
         a.openLevelUp();
@@ -328,15 +348,93 @@ void sharedDraws() {
     }
 }
 
+void masteryDraws() {
+    using U=Upgrade;
+    Room g(2026);
+    g.start();
+    g.player.upgrade(U::Ricochet);
+    g.player.upgrade(U::Ricochet);
+    const auto selected=g.player.current(true).number;
+    std::set<U> seen;
+    int misses=0,total=0,forced=0;
+    for (int i=1;i<=100;++i) {
+        g.experience.gain(g.experience.required());
+        g.openLevelUp();
+        auto cards=g.offers();
+        seen.insert(cards.begin(),cards.end());
+        auto target=g.masteryTarget();
+        check((cards[2]==U::Mastery)==(target!=0),"only mastery carries target");
+        if (misses==2) { check(target!=0,"third ordinary draw guaranteed"); ++forced; }
+        if (target) {
+            ++total;
+            misses=0;
+            check((target==selected)==(total%3!=0) && g.player.instance(target),"third mastery targets another instance");
+        } else ++misses;
+        if (total==1 && target) {
+            g.pauseOrResume();
+            g.player.cycleWeapon();
+            g.player.cycleWeapon();
+            g.openLevelUp();
+            check(g.masteryTarget()==selected && g.offers()==cards,"C and L preserve target");
+            g.choose(2);
+            check(g.player.current(true).level==0 && g.player.attributes().ranged().bounces==2,
+                  "same name unbound gun untouched");
+            g.player.cycleWeapon();
+            check(g.player.current(true).level==1 && g.player.attributes().ranged().bounces==3,
+                  "bound gun only");
+        } else g.choose(0);
+    }
+    check(seen.size()==20 && seen.count(U::Mastery),"all twenty reachable");
+    std::cout<<"seed=2026 draws=100 ids="<<seen.size()<<" mastery="<<total<<" guaranteed="<<forced<<'\n';
+    bool cached=false;
+    for (int seed=0;seed<60 && !cached;++seed) {
+        Room r(seed);
+        approach(r);
+        pressAt(r,Balance::playerSpawn);
+        auto target=r.masteryTarget();
+        if (!target) continue;
+        auto cards=r.offers();
+        r.pauseOrResume();
+        r.player.switchWeapon();
+        pressAt(r,Balance::playerSpawn);
+        check(r.offers()==cards && r.masteryTarget()==target,"shrine target frozen");
+        r.choose(2);
+        check(r.player.instance(target)->level==1,"shrine mastery");
+        cached=true;
+    }
+    check(cached,"ordinary shrine mastery reachable");
+#ifndef NDEBUG
+    bool doubled=false;
+    for (int seed=0;seed<80 && !doubled;++seed) {
+        Room r(seed);
+        r.testElite(6);
+        clearGuards(r);
+        auto& elite=*r.combat.enemies.at(0);
+        elite.takeDamage(elite.hp);
+        tick(r);
+        r.pauseOrResume();
+        r.player.switchWeapon();
+        pressAt(r,Balance::playerSpawn);
+        check(r.offers().size()==3 && r.offers()[0]==U::FrozenTime && r.offers()[1]==U::Seal,"elite guaranteed pair");
+        if (!r.masteryTarget()) continue;
+        check(r.masteryTarget()==r.player.current(true).number,"bind at first opening");
+        r.choose(2);
+        check(r.player.current(true).level==2 && r.player.attributes().ranged().damage==28,"double mastery");
+        doubled=true;
+    }
+    check(doubled,"elite mastery reachable");
+#endif
+}
+
 void passiveClocks() {
     using U=Upgrade;
     for (int fps : {30,60,144}) {
         Player p;
         Combat c;
         for (auto id : {U::Soul,U::Bell,U::Mirror}) p.upgrade(id);
-        c.enemies.push_back(std::make_unique<Boss>(p.position(),Vector2{735,420},1000));
+        c.enemies.push_back(std::make_unique<Boss>(p.position(),Vector2{735,420}));
         for (int i=0;i<60*fps;++i) c.triggerPassives(1.f/fps,p);
-        check(p.charges()==12 && c.arrows.size()==12 && c.enemies[0]->hp==1000-12*38,
+        check(p.charges()==12 && c.arrows.size()==12 && c.enemies[0]->hp==1600-12*38,
               "12 cycles per minute, inclusive bell radius");
     }
     Player archer;
@@ -370,7 +468,7 @@ void passiveClocks() {
     check(std::abs(p.secondsLeft(U::Mirror)-2)<.00001,"pause and reward freeze");
     p.upgrade(U::Mirror);
     p.upgrade(U::Soul);
-    g.combat.enemies.front()->takeDamage(999);
+    for (auto& e:g.combat.enemies) e->takeDamage(999);
     advance(1);
     pressAt(g,{1102,420});
     advance(39);
@@ -402,7 +500,7 @@ void hunting() {
         return c.enemies.back()->id;
     };
     add(600);
-    c.enemies[0]->takeDamage(60);
+    c.enemies[0]->takeDamage(c.enemies[0]->hp-30);
     auto first=add(860), second=add(260);
     std::swap(c.enemies[1],c.enemies[2]);
     for (int i=0;i<100;++i) c.triggerPassives(.05f,p);
@@ -419,7 +517,7 @@ void hunting() {
     arrow.direction={-1,0};
     auto blocker=add(367);
     c.update(.05f,p);
-    check(c.arrows.empty() && c.living(blocker)->hp==66 && !c.living(blocker)->corrosion.damage &&
+    check(c.arrows.empty() && c.living(blocker)->hp==180-24 && !c.living(blocker)->corrosion.damage &&
           p.health()==60 && !p.attributes().leechHundredths,"first hit, no on-hit effects");
     c.arrows.push_back({p.position(),{1,0},24,520,playerId,{},second,.01});
     c.update(.05f,p);
@@ -428,7 +526,7 @@ void hunting() {
     for (int i=0;i<100;++i) c.triggerPassives(.05f,p);
     check(c.arrows.empty() && p.charges()==1,"no target no charging");
     add(600);
-    c.enemies.back()->takeDamage(60);
+    c.enemies.back()->takeDamage(c.enemies.back()->hp-30);
     for (int i=0;i<100;++i) c.triggerPassives(.05f,p);
     check(c.arrows.empty() && p.charges()==2 && !c.enemies.back()->hp,"10 seconds, no orphan volley");
 }
@@ -455,14 +553,14 @@ void mirrors() {
     source.update(0,p,c.shots);
     source.update(Balance::windup,p,c.shots);
     p.takeHit(10,source.id,&source);
-    check(source.hp==75 && p.charges()==1 && p.shieldReady() && p.health()==100,
+    check(source.hp==180-15 && p.charges()==1 && p.shieldReady() && p.health()==100,
           "melee reflection before shield, same frame protection");
     wait();
     c.shots.push_back({p.position(),{},10,0,source.id});
     c.enemies.clear();
     c.enemies.push_back(std::make_unique<Chaser>(Vector2{100,100}));
     c.update(0,p);
-    check(!p.charges() && p.shieldReady() && p.health()==100 && c.enemies[0]->hp==90,
+    check(!p.charges() && p.shieldReady() && p.health()==100 && c.enemies[0]->hp==180,
           "dead attacker blocked without redirection");
     wait();
     p.takeHit(10,c.enemies[0]->id);
@@ -474,7 +572,7 @@ void mirrors() {
     Boss boss(pos,pos);
     boss.state=Boss::State::Dash;
     boss.update(0,p,c.shots);
-    check(boss.hp==boss.maxHp-34 && !p.charges() && p.health()==100,"225 percent dash reflection");
+    check(boss.hp==boss.maxHp-36 && !p.charges() && p.health()==100,"225 percent dash reflection");
 }
 
 void combatPassives() {
@@ -518,11 +616,11 @@ void combatPassives() {
     for (int i=0;i<2;++i) group.enemies.push_back(std::make_unique<Chaser>(Vector2{30,float(i)}));
     Sword sword;
     sword.attack({0,0},{1,0},group,melee,99);
-    check(melee.hp==52 && group.enemies[0]->hp==53 && group.enemies[1]->hp==53 &&
+    check(melee.hp==52 && group.enemies[0]->hp==180-37 && group.enemies[1]->hp==180-37 &&
           group.enemies[1]->corrosion.damage==2,"same swing retains low bonus after healing");
     sword.tick(1);
     sword.attack({0,0},{1,0},group,melee,99);
-    check(group.enemies[0]->hp==23,"next swing loses low bonus");
+    check(group.enemies[0]->hp==180-37-30,"next swing loses low bonus");
 
     Player p;
     p.takeHit(80);
@@ -559,6 +657,7 @@ void corrosionAndBursts() {
     Room g(22);
     g.start();
     pressAt(g,{1102,420});
+    g.combat.enemies.resize(1);
     auto& c=g.combat;
     auto& e=*c.enemies.front();
     g.player.upgrade(U::Corrosion);
@@ -586,6 +685,7 @@ void corrosionAndBursts() {
 
     g.start();
     pressAt(g,{1102,420});
+    g.combat.enemies.resize(1);
     g.player.upgrade(U::BloodBurst);
     g.player.upgrade(U::Leech);
     g.player.upgrade(U::Corrosion);
@@ -595,12 +695,13 @@ void corrosionAndBursts() {
     c.enemies.front()->takeDamage(999);
     auto add=[&](float x,int hp) {
         c.enemies.push_back(std::make_unique<Chaser>(Vector2{x,300}));
-        c.enemies.back()->takeDamage(90-hp);
+        c.enemies.back()->takeDamage(c.enemies.back()->hp-hp);
     };
     add(300,0);
     add(405,36);
     add(510,90);
     tick(g);
+    check(c.blasts.size()==2 && c.blasts.front().source==DamageSource::BloodBurst,"blood pulse per kill");
     check(c.enemies.size()==1 && c.enemies.front()->hp==90 && !c.enemies.front()->corrosion.damage &&
           g.kills==3 && g.experience.xp==30 && g.player.health()==50 &&
           !g.player.attributes().leechHundredths,"two blasts, no recursion, leech or status");
@@ -609,6 +710,7 @@ void corrosionAndBursts() {
 
     g.start();
     pressAt(g,{1102,420});
+    g.combat.enemies.resize(1);
     g.player.upgrade(U::Contract);
     g.player.upgrade(U::BloodBurst);
     advance(16);
@@ -625,6 +727,7 @@ void mixedDeaths() {
     Room g(2);
     g.start();
     pressAt(g,{1102,420});
+    g.combat.enemies.resize(1);
     auto& enemies=g.combat.enemies;
     // Test-only mixed encounter in a normal room: 10 + 30 + 100 XP.
     enemies.push_back(std::make_unique<Elite>(Balance::spawnPoints[0],Elite::Type::Hound));
@@ -650,6 +753,7 @@ void orphanShot() {
     Room g(2);
     g.start();
     pressAt(g,{1102,420});
+    g.combat.enemies.resize(1);
     auto& enemies=g.combat.enemies;
     const auto survivor=enemies.front()->id;
     for (int i=0;i<15;++i) g.update(.05f,{},{},false,false,false);
@@ -669,7 +773,7 @@ void orphanShot() {
     check(shots.at(0).center.x==160,"paused shot");
     g.pauseOrResume();
     for (int i=0;i<10;++i) g.update(.05f,{},{},false,false,false);
-    check(shots.empty() && g.player.health()==90 && enemies.front()->hp==90 &&
+    check(shots.empty() && g.player.health()==90 && enemies.front()->hp==144 &&
           g.experience.xp==10,"orphan shot still hits player once");
 }
 
@@ -678,6 +782,7 @@ void leveling() {
     g.start();
     g.experience.gain(30);
     pressAt(g,{1102,420});
+    g.combat.enemies.resize(1);
     g.combat.enemies.push_back(std::make_unique<Shooter>(Balance::spawnPoints[2]));
     g.combat.enemies.front()->takeDamage(999);
     tick(g);
@@ -704,26 +809,29 @@ void leveling() {
     g.choose(1);
     check(g.screen==Screen::LevelUp && g.player.attributes().layers(second)==1,"queued choice");
     auto last=g.offers()[2];
-    int old=g.player.attributes().layers(last);
+    auto target=g.masteryTarget();
+    auto count=[&]{ return target ? g.player.instance(target)->level : g.player.attributes().layers(last); };
+    int old=count();
     g.choose(2);
-    check(g.screen==Screen::Battle && g.player.attributes().layers(last)==old+1 && !g.experience.pending,"last choice");
+    check(g.screen==Screen::Battle && count()==old+1 && !g.experience.pending,"last choice");
     for (int i=0;i<1000;++i) g.experience.gain(g.experience.required());
     check(g.experience.level==1003 && g.experience.pending==1000,"no design cap");
     g.start();
     check(!g.experience.xp && g.experience.level==1 && !g.experience.pending && g.player.health()==100,"reset");
 #ifndef NDEBUG
     g.testBoss(10);
-    g.combat.enemies.at(0)->takeDamage(999);
+    clearGuards(g);
+    g.combat.enemies.at(0)->takeDamage(g.combat.enemies.at(0)->hp);
     tick(g);
-    check(g.experience.level==3 && g.experience.xp==10 && g.screen==Screen::LevelUp,"final boss XP");
+    check(g.experience.level==3 && g.experience.xp==40 && g.screen==Screen::LevelUp,"final boss XP");
     g.pauseOrResume();
     check(g.screen==Screen::Victory,"victory after deferring");
     g.openLevelUp();
     g.choose(2);
     g.choose(2);
     g.openLevelUp();
-    check(g.screen==Screen::Victory && g.player.health()==g.player.attributes().maxHp && g.kills==1 &&
-          !g.experience.pending && g.experience.xp==10,"victory after choosing once");
+    check(g.screen==Screen::Victory && g.player.health()==g.player.attributes().maxHp && g.kills==4 &&
+          !g.experience.pending && g.experience.xp==40,"victory after choosing once");
 #endif
 }
 }
@@ -737,6 +845,7 @@ int main() {
         growth();
         shrine();
         sharedDraws();
+        masteryDraws();
         passiveClocks();
         hunting();
         mirrors();

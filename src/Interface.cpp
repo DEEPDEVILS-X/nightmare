@@ -81,18 +81,42 @@ void weapon(int x,int y,const WeaponInstance& item) {
     const auto& spec=baseWeapon(id);
     plaque(x,y,50,50,panel);
     auto point=[=](int dx,int dy){return Vector2{float(x+dx),float(y+dy)};};
-    if (id==WeaponId::Scythe) {
+    if (id==WeaponId::HolySword) {
+        DrawLineEx(point(10,40),point(39,11),8,GOLD);
+        DrawLineEx(point(15,35),point(40,10),3,WHITE);
+        DrawLineEx(point(8,23),point(27,42),4,brass);
+        diamond(x+18,y+32,4,bone);
+    } else if (id==WeaponId::BellHammer) {
+        DrawLineEx(point(10,40),point(32,18),5,brass);
+        DrawLineEx(point(18,6),point(43,31),14,bone);
+        DrawLineEx(point(24,12),point(37,25),15,brass);
+    } else if (id==WeaponId::TwinBlades) {
+        for (int d : {-6,6}) {
+            DrawLineEx(point(14+d,36+d),point(36+d,14+d),5,VIOLET);
+            DrawLineEx(point(12+d,28+d),point(22+d,38+d),3,bone);
+        }
+    } else if (id==WeaponId::Spear) {
+        DrawLineEx(point(7,43),point(37,13),4,brass);
+        DrawTriangle(point(43,7),point(23,16),point(34,27),bone);
+    } else if (id==WeaponId::SoulWheel) {
+        DrawRing(point(25,25),11,18,0,360,24,mint);
+        DrawPoly(point(25,25),6,7,0,brass);
+    } else if (id==WeaponId::Scythe) {
         DrawLineEx(point(9,41),point(34,12),4,brass);
         DrawRing(point(25,28),15,20,205,353,18,mint);
-    } else if (id==WeaponId::Crossbow) {
+    } else if (id==WeaponId::Ricochet) {
+        DrawLineEx(point(10,36),point(37,9),10,brass);
+        DrawLineEx(point(17,29),point(27,39),7,bone);
+        DrawCircleV(point(39,8),5,GOLD);
+    } else if (id==WeaponId::Crossbow || id==WeaponId::BlastCrossbow) {
         DrawLineEx(point(10,40),point(37,13),7,brass);
-        DrawLineEx(point(14,7),point(43,36),5,mint);
+        DrawLineEx(point(14,7),point(43,36),5,id==WeaponId::BlastCrossbow ? ORANGE : mint);
         DrawLineEx(point(14,7),point(12,38),2,bone);
         DrawLineEx(point(12,38),point(43,36),2,bone);
     } else if (spec.ranged()) {
         DrawRing(point(12,37),28,32,270,360,12,brass);
         DrawLineEx(point(12,7),point(42,37),2,bone);
-        DrawLineEx(point(9,41),point(39,11),3,mint);
+        DrawLineEx(point(9,41),point(39,11),3,id==WeaponId::PoisonBow ? LIME : mint);
         DrawRectangle(x+34,y+10,7,6,mint);
     } else {
         DrawLineEx(point(12,38),point(39,11),6,mint);
@@ -127,6 +151,14 @@ const char* upgradeLabel(Upgrade choice,const RunStats& stats) {
     case Upgrade::ThousandEyes: return tr("W06  THOUSAND EYES");
     case Upgrade::Contract: return tr("B07  BLOOD PACT");
     case Upgrade::Sacrifice: return tr("B10  FINAL OFFERING");
+    case Upgrade::HolySword: return tr("W09  LIGHT  Wide wave 65%");
+    case Upgrade::BellHammer: return tr("W11  HAMMER  Disk + 45% shock at 0.3s");
+    case Upgrade::TwinBlades: return tr("W12  TWINS  Echo after 0.12s (70%)");
+    case Upgrade::Spear: return tr("W13  SPEAR  x1.5 beyond 70% reach");
+    case Upgrade::SoulWheel: return tr("W14  WHEEL  Returns at 300 px or wall");
+    case Upgrade::PoisonBow: return tr("W07  VENOM  Poison 5 every 0.5s for 3s");
+    case Upgrade::BlastCrossbow: return tr("W08  BLAST  55% splash within 145 px");
+    case Upgrade::Ricochet: return tr("W10  BOUNCE  Pierce and bounce twice");
     case Upgrade::Scythe: return tr("W03  SCYTHE");
     case Upgrade::Crossbow: return tr("W04  CROSSBOW");
     case Upgrade::Reach: return TextFormat(tr("U04 Long Arms   Melee range +%.0f/level"),rangeBonus);
@@ -172,7 +204,7 @@ const char* resultText(Upgrade choice,const RunStats& s) {
 }
 
 const char* volley(const WeaponStats& w) {
-    int native=baseWeapon(w.id).arrows;
+    int native=w.native;
     if (native==w.arrows) return TextFormat("%d x%d",w.damage,native);
     return TextFormat("%d x%d + %d x%d",w.damage,native,
                       int(std::lround(w.damage*extraArrowRatio)),w.arrows-native);
@@ -191,11 +223,42 @@ void stats(const RunStats& s) {
 void comparisonLine(const char* label,const WeaponStats& w,int y,Color color) {
     const char* details = w.ranged()
         ? TextFormat(tr("%s   %.2fs   SPD %.0f"),volley(w),w.interval,w.speed)
+        : w.id==WeaponId::BellHammer
+        ? TextFormat(tr("%d DMG   %.2fs   R %.0f   %.0f ahead"),w.damage,w.interval,w.reach,hammerOffset)
         : TextFormat(tr("%d DMG   %.2fs   R %.0f   %.0f deg"),w.damage,w.interval,w.reach,w.angle);
     const char* line=TextFormat("%s  %s   %s",label,tr(w.name),details);
     int size=16;
     while (size>10 && Language::measure(line,size)>398) --size;
     Language::draw(line,482,y,size,color);
+}
+
+const char* masteryEffect(const WeaponStats& a,const WeaponStats& b) {
+    using W=WeaponId;
+    switch (a.id) {
+    case W::Rapier:
+    case W::Scythe:
+        return TextFormat(tr("DMG %d -> %d   Reach %.0f -> %.0f"),a.damage,b.damage,a.reach,b.reach);
+    case W::HeavyBlade: return TextFormat(tr("DMG %d -> %d"),a.damage,b.damage);
+    case W::BoneBow: return TextFormat(tr("DMG %d -> %d   Speed %.0f -> %.0f"),a.damage,b.damage,a.speed,b.speed);
+    case W::Crossbow:
+        return TextFormat(tr("DMG %d -> %d   Interval %.3f -> %.3fs"),a.damage,b.damage,a.interval,b.interval);
+    case W::ThousandEyes: return TextFormat(tr("Native arrows %d -> %d"),a.native,b.native);
+    case W::PoisonBow:
+        return TextFormat(tr("Poison/tick %d -> %d   %.1f -> %.1fs"),a.poison,b.poison,a.duration,b.duration);
+    case W::BlastCrossbow:
+        return TextFormat(tr("DMG %d -> %d   Blast radius %.0f -> %.0f"),a.damage,b.damage,a.area,b.area);
+    case W::Ricochet: return TextFormat(tr("Bounces %d -> %d"),a.bounces,b.bounces);
+    case W::BellHammer:
+        return TextFormat(tr("Shock radius %.0f -> %.0f   %.0f%% -> %.0f%%"),a.area,b.area,100*a.multiplier,100*b.multiplier);
+    case W::Spear:
+        return TextFormat(tr("Reach %.0f -> %.0f   Tip x%.2f -> x%.2f"),a.reach,b.reach,a.multiplier,b.multiplier);
+    case W::HolySword:
+    case W::TwinBlades:
+    case W::SoulWheel:
+        return TextFormat("%s %.0f%% -> %.0f%%",tr(a.id==W::HolySword ? "Wave" : a.id==W::TwinBlades ? "Echo" : "Return hit"),
+                          100*a.multiplier,100*b.multiplier);
+    }
+    return "";
 }
 
 void rewards(const Room& game,const Visuals& visuals) {
@@ -211,17 +274,28 @@ void rewards(const Room& game,const Visuals& visuals) {
     for (int i=0;i<int(choices.size());++i) {
         Upgrade choice=choices[i];
         RunStats preview=game.player.attributes();
-        bool active=preview.apply(choice);
-        if (game.rewardLayers()==2) active=active && preview.apply(choice);
+        bool mastery=choice==Upgrade::Mastery;
+        bool active=mastery ? game.player.instance(game.masteryTarget())!=nullptr : preview.apply(choice);
+        if (!mastery && game.rewardLayers()==2) active=active && preview.apply(choice);
         int y=196+i*112;
         plaque(376,y,528,94,panel);
         plaque(397,y+20,62,52);
         Language::draw(TextFormat("[%d]",i+1),410,y+33,24,active ? mint : shade);
-        if (choice==Upgrade::Scythe || choice==Upgrade::Crossbow ||
-            choice==Upgrade::HeavyBlade || choice==Upgrade::ThousandEyes) {
+        if (mastery) {
+            const auto* item=game.player.instance(game.masteryTarget());
+            if (!item) { fit(tr("UNAVAILABLE"),484,y+30,398,18,shade); continue; }
+            int next=RunStats::add(item->level,game.rewardLayers());
+            auto a=preview.effective(item->type,item->level);
+            auto b=preview.effective(item->type,next);
+            fit(TextFormat("%s  %s #%zu   +%d -> +%d",tr("U18 Mastery"),tr(a.name),item->number,item->level,next),
+                484,y+16,398,19,bone);
+            fit(masteryEffect(a,b),484,y+54,398,17,gold);
+            continue;
+        }
+        if (auto type=weaponReward(choice)) {
             const auto& current=game.player.attributes();
-            bool melee=choice==Upgrade::Scythe || choice==Upgrade::HeavyBlade;
-            Language::draw(active ? upgradeLabel(choice,game.player.attributes()) : tr("UNAVAILABLE"),484,y+8,18,active ? mint : shade);
+            bool melee=!baseWeapon(*type).ranged();
+            fit(active ? upgradeLabel(choice,current) : tr("UNAVAILABLE"),484,y+8,398,18,active ? mint : shade);
             comparisonLine(tr("NOW"),melee ? current.melee() : current.ranged(),y+36,bone);
             if (active) comparisonLine(tr("NEW"),melee ? preview.melee() : preview.ranged(),y+63,gold);
             continue;
@@ -297,7 +371,9 @@ void title(float open,int look,const Menu& menu) {
     }
     buttons(menu,Screen::Title,tr("START GAME   [ENTER]"),tr("SETTINGS   [S]"));
 #ifndef NDEBUG
-    center(tr("F4 / F6 / F8   ELITES       F5 / F10   BOSSES"),678,18,gold);
+    center(tr("F1 VENOM    F2 BLAST    F3 BOUNCE"),660,18,gold);
+    center(TextFormat("%s    %s",tr("F4 / F6 / F8   ELITES       F5 / F10   BOSSES"),
+                      tr("HOLD 1/2/3 FOR BOSS BUILDS")),686,18,gold);
 #endif
 }
 
@@ -382,6 +458,10 @@ void roomObject(Dungeon::Kind kind,bool claimed) {
 }
 
 static const char* explorationHint(const Room& game) {
+    if (!game.spawnWarnings().empty())
+        return TextFormat(tr("REINFORCEMENTS IN %.1f s"),game.warningTime());
+    if (game.locked() && game.currentRoom().kind!=Dungeon::Kind::Battle)
+        return tr("DEFEAT THE GUARDS");
     if (game.locked()) return tr("DOORS LOCKED    -    DEFEAT ALL ENEMIES");
     int door=game.nearbyDoor();
     if (door!=Dungeon::noRoom) {
@@ -495,7 +575,8 @@ void hud(const Room& game) {
     Language::draw(tr("OBJECTIVE"),x+12,y+357,14,gold);
     const Boss* boss=game.liveBoss();
     const char* goal=game.hasStairs() ? tr("DESCEND") : tr("EXPLORE");
-    if (game.locked()) goal=boss ? tr("SLAY THE WATCHER") : tr("CLEAR THE ROOM");
+    const bool finalBoss=boss && boss->type==Boss::Type::BlindLord;
+    if (game.locked()) goal=boss ? tr(finalBoss ? "SLAY THE BLIND LORD" : "SLAY THE WATCHER") : tr("CLEAR THE ROOM");
     if (game.choosing()) goal=tr("PICK AN UPGRADE");
     if (game.screen==Screen::Victory) goal=tr("VICTORY");
     if (game.screen==Screen::Defeat) goal=tr("DEFEAT");
@@ -504,7 +585,7 @@ void hud(const Room& game) {
     Language::draw(goal,x+12,y+380,size,bone);
 
     if (player.shieldReady()) center(TextFormat(tr("Shields %d"),player.shields()),32,18,mint);
-    if (game.screen==Screen::Battle && game.locked() && game.currentRoom().kind==Dungeon::Kind::Elite) {
+    if (game.screen==Screen::Battle && game.locked() && !game.combat.enemies.empty() && game.combat.enemies.front()->elite) {
         const auto& enemy=*game.combat.enemies.front();
         const char* name=game.floorNumber==4 ? tr("JAW HOUND") :
                          game.floorNumber==6 ? tr("INVERTED EYE") : tr("STITCHED EXECUTIONER");
@@ -518,7 +599,7 @@ void hud(const Room& game) {
         const auto bar=Layout::bossBar;
         plaque(int(bar.x),int(bar.y),int(bar.width),int(bar.height));
         health(int(bar.x)+6,int(bar.y)+3,int(bar.width)-12,boss->hp,boss->maxHp);
-        Language::draw(TextFormat(tr("WATCHER  %d/%d"),boss->hp,boss->maxHp),142,696,18,bone);
+        Language::draw(TextFormat(tr(finalBoss ? "BLIND LORD  %d/%d" : "WATCHER  %d/%d"),boss->hp,boss->maxHp),142,696,18,bone);
         Language::draw(tr("RMB  ROLL   ESC  PAUSE"),938,696,16,mint);
     } else if (game.screen==Screen::Battle) {
         center(explorationHint(game),694,18,mint);

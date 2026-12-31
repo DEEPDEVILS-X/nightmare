@@ -34,6 +34,8 @@ public:
     int health() const { return stats.hp; }
     const RunStats& attributes() const { return stats; }
     bool upgrade(Upgrade choice);
+    const WeaponInstance* instance(std::size_t number) const;
+    bool specialize(std::size_t number,int layers);
     void drinkPotion() { if (!rolling()) stats.drink(); }
     void onClear() { shield=0; stats.onClear(); }
     double secondsLeft(Upgrade id) const { return Balance::passivePeriod-progress.at(Balance::blessingIndex(id)); }

@@ -33,6 +33,9 @@ float eyeOpenness(double seconds) {
 float bladeAngle(const Combat& combat) {
     float progress=std::min(1.f,(1-combat.slashLeft/slashDuration)/0.82f);
     float side=std::cos(combat.slashAngle*DEG2RAD)<0 ? -1.f : 1.f;
+    if (combat.slashWeapon==WeaponId::BellHammer)
+        return combat.slashAngle+side*18.f*std::sin(progress*PI);
+    if (combat.reverseSlash) side=-side;
     return combat.slashAngle+side*(progress-0.5f)*combat.slashArc;
 }
 
@@ -68,8 +71,8 @@ void drawBoss(const Boss& boss) {
                 DrawLineEx(tip,Vector2Add(base,Vector2Scale(side,sign*0.23f)),4,ember);
         }
     } else if (boss.state == State::WarnBurst) {
-        for (int i = 0; i < burstCount; ++i) {
-            Vector2 dir = boss.burstDirection(i);
+        for (const auto& shot : boss.warningShots()) {
+            Vector2 dir = shot.direction;
             DrawLineEx(p,Vector2Add(p,Vector2Scale(dir,190)),3,ember);
             for (float d : {84.f, 152.f}) {
                 Vector2 mark = Vector2Add(p,Vector2Scale(dir,d));
@@ -81,6 +84,34 @@ void drawBoss(const Boss& boss) {
     Watcher::draw(boss);
 }
 
+// A faint boundary marks the instantaneous hit. The luminous front catches up
+// to that boundary and fades without changing the damage timing.
+void lightWave(Vector2 center,float radius,float start,float end,float progress,Color color) {
+    float t=std::clamp(progress,0.f,1.f);
+    float fade=std::min(1.f,(1-t)*3.f);
+    float u=std::min(1.f,t*1.25f);
+    float front=radius*(1-.95f*(1-u)*(1-u));
+    int segments=end-start>=359 ? 72 : 36;
+    auto band=[&](float r,float thickness,Color tint,float alpha) {
+        DrawRing(center,std::max(.1f,r-thickness),r,start,end,segments,Fade(tint,alpha*fade));
+    };
+    band(radius,2,color,.35f);
+    band(front,24,color,.11f);
+    band(front,13,color,.23f);
+    band(front,7,color,.64f);
+    band(front,2.5f,WHITE,.88f);
+    band(front*(.55f+.38f*t),3,color,.46f*(1-t));
+    if (end-start<359) return;
+    DrawCircleV(center,18*(1-t),Fade(color,.75f*(1-t)));
+    for (int i=0;i<16;++i) {
+        float angle=i*22.5f*DEG2RAD;
+        Vector2 dir{std::cos(angle),std::sin(angle)};
+        float r=front*(.96f-.06f*(i%4));
+        Vector2 point=Vector2Add(center,Vector2Scale(dir,r));
+        DrawLineEx(point,Vector2Subtract(point,Vector2Scale(dir,std::min(r,14.f*(1-t)))),2,Fade(color,fade));
+    }
+}
+
 void drawWarning(const Enemy& enemy) {
     auto border=[](Vector2 a,Vector2 b,float thickness,Color color) {
         DrawLineEx(a,b,thickness+4,ink);
@@ -90,7 +121,10 @@ void drawWarning(const Enemy& enemy) {
     auto sweep=[&](Vector2 direction,bool strike) {
         float angle=std::atan2(direction.y,direction.x)*RAD2DEG;
         float start = angle-meleeAngle/2, end = angle+meleeAngle/2;
-        if (strike) DrawCircleSector(p,meleeRange,start,end,32,Fade(fire,0.82f));
+        if (strike) {
+            DrawCircleSector(p,meleeRange,start,end,32,Fade(fire,.46f));
+            lightWave(p,meleeRange,start,end,1-enemy.strikeLeft/.10f,fire);
+        }
         DrawRing(p,meleeRange-6,meleeRange+2,start,end,32,ink);
         DrawRing(p,meleeRange-4,meleeRange,start,end,32,fire);
         for (float a : {start,end})
@@ -100,29 +134,29 @@ void drawWarning(const Enemy& enemy) {
     if (enemy.phase==Phase::Windup) sweep(enemy.aim,false);
     if (enemy.phase!=Phase::Track && enemy.phase!=Phase::Locked) return;
     bool locked=enemy.phase==Phase::Locked;
-    for (int i=0;i<enemy.shotCount;++i) {
-        Vector2 direction=enemy.shotDirection(i);
-        if (enemy.elite) {
-            // One centerline per projectile. The translucent band covers its diameter.
-            Vector2 end=Vector2Add(p,Vector2Scale(direction,room.width+room.height));
+    if (const auto* elite=dynamic_cast<const Elite*>(&enemy)) {
+        for (const auto& shot:elite->warningShots()) {
+            Vector2 direction=shot.direction;
+            Vector2 end=Vector2Add(shot.center,Vector2Scale(direction,room.width+room.height));
             if (locked) {
-                DrawLineEx(p,end,shotRadius*2,Fade(fire,.32f));
-                border(p,end,3,fire);
+                DrawLineEx(shot.center,end,shotRadius*2,Fade(fire,.32f));
+                border(shot.center,end,3,fire);
             } else {
                 for (int d=24;d<room.width+room.height;d+=30)
-                    border(Vector2Add(p,Vector2Scale(direction,float(d))),
-                           Vector2Add(p,Vector2Scale(direction,float(d+15))),2,ember);
+                    border(Vector2Add(shot.center,Vector2Scale(direction,float(d))),
+                           Vector2Add(shot.center,Vector2Scale(direction,float(d+15))),2,ember);
             }
-            continue;
         }
-        Vector2 offset{-direction.y*shotRadius,direction.x*shotRadius};
-        for (float sign : {-1.f,1.f}) {
-            Vector2 edge=Vector2Add(p,Vector2Scale(offset,sign));
-            if (locked) border(edge,Vector2Add(edge,Vector2Scale(direction,room.width+room.height)),3,fire);
-            else for (int d=24;d<room.width+room.height;d+=30)
-                border(Vector2Add(edge,Vector2Scale(direction,float(d))),
-                       Vector2Add(edge,Vector2Scale(direction,float(d+15))),2,ember);
-        }
+        return;
+    }
+    Vector2 direction=enemy.aim;
+    Vector2 offset{-direction.y*shotRadius,direction.x*shotRadius};
+    for (float sign : {-1.f,1.f}) {
+        Vector2 edge=Vector2Add(p,Vector2Scale(offset,sign));
+        if (locked) border(edge,Vector2Add(edge,Vector2Scale(direction,room.width+room.height)),3,fire);
+        else for (int d=24;d<room.width+room.height;d+=30)
+            border(Vector2Add(edge,Vector2Scale(direction,float(d))),
+                   Vector2Add(edge,Vector2Scale(direction,float(d+15))),2,ember);
     }
 }
 
@@ -139,7 +173,7 @@ void drawTrail() {
     }
 }
 
-void drawSlash(const Combat& combat) {
+void drawSlashArc(const Combat& combat) {
     if (combat.slashLeft<=0) return;
     float life=combat.slashLeft/slashDuration;
     const Vector2 origin=combat.slashOrigin;
@@ -150,22 +184,27 @@ void drawSlash(const Combat& combat) {
     auto point=[&](float degrees,float length) {
         return Vector2Add(origin,Vector2Rotate({length,0},degrees*DEG2RAD));
     };
+    Color tint=combat.slashWeapon==WeaponId::HolySword ? GOLD :
+               combat.slashWeapon==WeaponId::TwinBlades ? VIOLET :
+               mint;
+    lightWave(origin,reach,start,end,1-life,tint);
     // Show both limits and the whole effective area even before the blade crosses it.
-    DrawCircleSector(origin,reach,start,end,48,Fade(mint,0.24f*opacity));
+    DrawCircleSector(origin,reach,start,end,48,Fade(tint,0.24f*opacity));
     for (float angle : {start,end})
-        DrawLineEx(origin,point(angle,reach),2,Fade(mint,0.84f*opacity));
+        DrawLineEx(origin,point(angle,reach),2,Fade(tint,0.84f*opacity));
 
     // Graduated wake, clipped to the original sector on both sides.
     float side=std::cos(combat.slashAngle*DEG2RAD)<0 ? -1.f : 1.f;
+    if (combat.reverseSlash) side=-side;
     for (int i=0;i<12;++i) {
         float a=std::clamp(sweep-side*i*4,start,end);
         float b=std::clamp(sweep-side*(i+1)*4,start,end);
         if (a==b) continue;
         float strength=opacity*(1-i/12.f);
-        DrawCircleSector(origin,reach,std::min(a,b),std::max(a,b),3,Fade(mint,0.48f*strength));
+        DrawCircleSector(origin,reach,std::min(a,b),std::max(a,b),3,Fade(tint,0.48f*strength));
         DrawRing(origin,reach*0.68f,reach,std::min(a,b),std::max(a,b),3,Fade(WHITE,0.29f*strength));
     }
-    DrawLineEx(origin,point(sweep,reach),6,Fade(mint,0.55f*opacity));
+    DrawLineEx(origin,point(sweep,reach),6,Fade(tint,0.55f*opacity));
     DrawLineEx(origin,point(sweep,reach),3,Fade(WHITE,opacity));
 
     // Keep the tapered edge at the exact hit radius.
@@ -187,9 +226,15 @@ void drawSlash(const Combat& combat) {
             inner=b;
         }
     };
-    crescent(10,Fade(mint,0.23f*life));
-    crescent(6,Fade(mint,life));
+    crescent(10,Fade(tint,0.23f*life));
+    crescent(6,Fade(tint,life));
     crescent(3,Fade(Color{220,255,250,255},std::sqrt(life)));
+}
+
+void drawSlash(const Combat& combat) {
+    if (combat.slashLeft<=0) return;
+    if (combat.slashWeapon!=WeaponId::BellHammer) drawSlashArc(combat);
+    float life=combat.slashLeft/slashDuration;
     float spark=std::max(0.f,(life-0.25f)/0.75f);
     if (spark<=0) return;
     for (Vector2 p : combat.slashContacts) {
@@ -216,9 +261,16 @@ void drawCombat(const Combat& combat) {
     }
     drawTrail();
     drawSlash(combat);
-    if (combat.bellFlash>0) {
-        float r=combat.bellRadius;
-        DrawRing(combat.bellOrigin,r-5,r,0,360,64,Fade(mint,combat.bellFlash*4));
+    for (const auto& blast : combat.blasts) {
+        Color color=ORANGE;
+        switch (blast.source) {
+        case DamageSource::Direct: color=GOLD; break;
+        case DamageSource::Shock: color={255,153,62,255}; break;
+        case DamageSource::BloodBurst: color={255,36,83,255}; break;
+        case DamageSource::Bell: color=mint; break;
+        default: break;
+        }
+        lightWave(blast.center,blast.radius,0,360,1-blast.left/Combat::Blast::duration,color);
     }
     for (const Arrow& arrow : combat.arrows) {
         if (arrow.target) {
@@ -226,12 +278,39 @@ void drawCombat(const Combat& combat) {
             DrawPoly(arrow.tip,4,7,0,WHITE);
             continue;
         }
+        if (arrow.weapon==WeaponId::HolySword) {
+            Vector2 side{-arrow.direction.y,arrow.direction.x};
+            auto point=[&](float t,float trail) {
+                return Vector2Add(arrow.tip,Vector2Subtract(Vector2Scale(side,waveHalfWidth*t),
+                                                            Vector2Scale(arrow.direction,trail)));
+            };
+            for (int i=0;i<24;++i) {
+                float a=i/12.f-1, b=(i+1)/12.f-1;
+                float glow=1-.65f*std::abs((a+b)*.5f);
+                for (int k=3;k>=1;--k)
+                    DrawLineEx(point(a,6*k+19*a*a),point(b,6*k+19*b*b),9,Fade(GOLD,.16f*glow));
+                DrawLineEx(point(a,3+16*a*a),point(b,3+16*b*b),8,Fade(GOLD,glow));
+            }
+            continue;
+        }
+        if (arrow.weapon==WeaponId::SoulWheel) {
+            DrawRing(arrow.tip,8,14,0,360,24,arrow.returning ? GOLD : mint);
+            DrawPoly(arrow.tip,3,8,visuals.time*540,WHITE);
+            continue;
+        }
+        if (arrow.weapon==WeaponId::Ricochet) {
+            DrawLineEx(arrow.tip,Vector2Subtract(arrow.tip,Vector2Scale(arrow.direction,18)),4,GOLD);
+            DrawCircleV(arrow.tip,6,GOLD);
+            continue;
+        }
+        Color tint=arrow.weapon==WeaponId::PoisonBow ? LIME :
+                   arrow.weapon==WeaponId::BlastCrossbow ? ORANGE : mint;
         Vector2 tail = Vector2Subtract(arrow.tip,Vector2Scale(arrow.direction,30));
-        DrawLineEx(tail,Vector2Subtract(tail,Vector2Scale(arrow.direction,15)),2,Fade(mint,0.38f));
+        DrawLineEx(tail,Vector2Subtract(tail,Vector2Scale(arrow.direction,15)),2,Fade(tint,0.38f));
         Vector2 base = Vector2Subtract(arrow.tip,Vector2Scale(arrow.direction,12));
         Vector2 side{-arrow.direction.y*6,arrow.direction.x*6};
-        DrawLineEx(tail,base,4,mint);
-        DrawTriangle(arrow.tip,Vector2Subtract(base,side),Vector2Add(base,side),mint);
+        DrawLineEx(tail,base,4,tint);
+        DrawTriangle(arrow.tip,Vector2Subtract(base,side),Vector2Add(base,side),tint);
     }
     for (const auto& enemy : combat.enemies) drawWarning(*enemy);
     for (const auto& enemy : combat.enemies) {
@@ -280,6 +359,17 @@ void drawRoom(const Room& game) {
     BeginScissorMode(int(field.x), int(field.y), int(field.width), int(field.height));
     BeginMode2D(Layout::camera);
     UI::roomObject(game.hasStairs() ? Dungeon::Kind::Stairs : game.currentRoom().objectKind(),game.currentRoom().claimed);
+    for (Vector2 center:game.spawnWarnings()) {
+        float size=game.currentRoom().kind==Dungeon::Kind::Boss ? bossRadius : enemyRadius;
+        DrawCircleV(center,size,Fade(MAROON,.48f));
+        DrawRing(center,size+game.warningTime()*32,size+game.warningTime()*32+3,0,360,32,fire);
+        for (int i=0;i<6;++i) {
+            auto ray=Vector2Rotate({size,0},i*PI/3);
+            auto bend=Vector2Add(center,Vector2Scale(Vector2Rotate(ray,.32f),.55f));
+            DrawLineEx(center,bend,4,fire);
+            DrawLineEx(bend,Vector2Add(center,ray),2,ember);
+        }
+    }
     Vector2 p = player.position();
     DrawEllipse(int(p.x), int(p.y)+16, 17, 4, Fade(ink,0.72f));
     drawCombat(game.combat);
@@ -317,11 +407,26 @@ void handleInput(Room& game, const Viewport& view, Menu& menu) {
         else if (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_RIGHT)) menu.act(game,game.screen==Screen::Paused ? MenuAction::Move : MenuAction::Language);
 #ifndef NDEBUG
         else if (game.screen==Screen::Title && !menu.settings) {
-            if (IsKeyPressed(KEY_F4)) game.testElite(4);
+            auto trial=[&](Upgrade weapon) {
+                game.start();
+                game.player.upgrade(weapon);
+            };
+            if (IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)) {
+                constexpr Upgrade gear[]{Upgrade::HolySword,Upgrade::BellHammer,Upgrade::TwinBlades,
+                                         Upgrade::Spear,Upgrade::SoulWheel};
+                for (int i=0;i<5;++i)
+                    if (IsKeyPressed(KEY_F1+i)) { trial(gear[i]); break; }
+            }
+            else if (IsKeyPressed(KEY_F1)) trial(Upgrade::PoisonBow);
+            else if (IsKeyPressed(KEY_F2)) trial(Upgrade::BlastCrossbow);
+            else if (IsKeyPressed(KEY_F3)) trial(Upgrade::Ricochet);
+            else if (IsKeyPressed(KEY_F4)) game.testElite(4);
             else if (IsKeyPressed(KEY_F6)) game.testElite(6);
             else if (IsKeyPressed(KEY_F8)) game.testElite(8);
-            else if (IsKeyPressed(KEY_F5)) game.testBoss(5);
-            else if (IsKeyPressed(KEY_F10)) game.testBoss(10);
+            else if (IsKeyPressed(KEY_F5) || IsKeyPressed(KEY_F10)) {
+                int build=IsKeyDown(KEY_ONE)?1:IsKeyDown(KEY_TWO)?2:IsKeyDown(KEY_THREE)?3:0;
+                game.testBoss(IsKeyPressed(KEY_F5)?5:10,build);
+            }
             if (game.screen!=Screen::Title) menu.selected=0;
         }
 #endif

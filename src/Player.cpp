@@ -11,7 +11,7 @@ Player::Player(unsigned seed) : attackRng(seed) {
 void Player::collect(WeaponId type) {
     bool ranged=Balance::baseWeapon(type).ranged();
     std::unique_ptr<Weapon> weapon;
-    if (ranged) weapon=std::make_unique<Bow>();
+    if (ranged) weapon=std::make_unique<Bow>(nextNumber);
     else weapon=std::make_unique<Sword>();
     auto& list=weapons[ranged];
     list.push_back({nextNumber++,type,0,std::move(weapon)});
@@ -28,9 +28,29 @@ bool Player::upgrade(Upgrade choice) {
     return stats.apply(choice);
 }
 
+const WeaponInstance* Player::instance(std::size_t number) const {
+    for (const auto& list:weapons)
+        for (const auto& item:list)
+            if (item.number==number) return &item;
+    return nullptr;
+}
+
+bool Player::specialize(std::size_t number,int layers) {
+    if (layers<=0) return false;
+    for (bool ranged:{false,true}) {
+        for (auto& item:weapons[ranged]) {
+            if (item.number!=number) continue;
+            item.level=RunStats::add(item.level,layers);
+            if (current(ranged).number==number) stats.equip(item.type,item.level);
+            return true;
+        }
+    }
+    return false;
+}
+
 void Player::cycleWeapon() {
     selected[active]=(selected[active]+1)%weapons[active].size();
-    stats.equip(activeId());
+    stats.equip(activeId(),current(active).level);
 }
 
 void Player::enterRoom(Vector2 spawn, bool newBattle) {

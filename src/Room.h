@@ -16,6 +16,7 @@ struct Room {
     int rewardLayers() const {
         return screen==Screen::Reward && currentRoom().kind==Dungeon::Kind::Elite ? 2 : 1;
     }
+    std::size_t masteryTarget() const;
     void choose(int index);
     void openLevelUp();
     Screen screen = Screen::Title;
@@ -30,12 +31,17 @@ struct Room {
     int visitedCount() const;
     int roomCount() const { return static_cast<int>(map.rooms.size()); }
     bool locked() const { return encounterActive; }
+    const auto& spawnWarnings() const { return wave.points; }
+    float warningTime() const { return wave.left; }
+#ifdef FIXED_LAYOUT
+    Dungeon::Transform testLayout{};
+#endif
     bool nearObject() const;
     int nearbyDoor() const;
 
     void start();
 #ifndef NDEBUG
-    void testBoss(int number);
+    void testBoss(int number,int build=0);
     void testElite(int number);
 #endif
     void returnToTitle();
@@ -54,7 +60,9 @@ struct Room {
 private:
     Screen afterLevel = Screen::Battle;
     std::vector<Upgrade> levelChoices;
-    std::vector<Upgrade> drawOptions(bool level,bool elite) const;
+    std::size_t levelTarget=0;
+    unsigned misses=0, masteryCycle=0;
+    std::vector<Upgrade> drawOptions(bool level,bool elite,std::size_t& target);
     void openShrine();
     void openChest();
     void settleDeaths();
@@ -70,5 +78,16 @@ private:
     void loadFloor(int number, bool atBoss);
     bool interact();
     void enterRoom(int id, Vector2 spawn);
+    struct NextWave {
+        int count=0, shooters=0;
+        bool leader=false;
+        float left=0;
+        unsigned attempt=0;
+        std::vector<Vector2> points;
+    } wave;
+    std::vector<Vector2> selectSpawns(int count,unsigned attempt) const;
+    void spawnGroup(const std::vector<Vector2>& points,int shooters,bool leader);
+    void warnWave();
+    void advanceWave(float dt);
     void finishEncounter();
 };

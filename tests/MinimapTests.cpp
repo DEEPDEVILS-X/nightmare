@@ -65,7 +65,7 @@ void route() {
         if (edge.locked) ++locks;
     }
     check(locks==3,"all battle doors");
-    g.combat.enemies.front()->takeDamage(999);
+    for (auto& e:g.combat.enemies) e->takeDamage(999);
     use(false);
     auto cleared=build(g);
     check(cleared.cells[1].cleared,"cleared mark");

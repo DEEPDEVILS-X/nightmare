@@ -61,11 +61,14 @@ int main() {
     check(std::string(Language::tr("Quit without saving progress?"))=="退出后不保存进度，确认退出？");
     check(std::string(Language::tr("YES"))=="是的" && std::string(Language::tr("NO"))=="不是");
 
+    const char* trials="F1 VENOM    F2 BLAST    F3 BOUNCE";
     const char* shortcuts="F4 / F6 / F8   ELITES       F5 / F10   BOSSES";
 #ifdef NDEBUG
     check(std::string(Language::tr(shortcuts))==shortcuts);
+    check(std::string(Language::tr(trials))==trials);
 #else
     check(std::string(Language::tr(shortcuts))!=shortcuts);
+    check(std::string(Language::tr(trials))!=trials);
 #endif
     Room game(7);
     Menu menu;

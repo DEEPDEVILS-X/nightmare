@@ -6,8 +6,9 @@
 #include <limits>
 
 enum class Upgrade { Damage, Health, Speed, Reach, Spread, Roll, Haste, Leech, Soul, Bell, Mirror, Crit, Rend, Desperate, Corrosion, Alchemist, BloodBurst,
-                     Potion, Whetstone, Frenzy, Heart, Crystal, Scythe, Crossbow,
-                     HeavyBlade, Contract, FrozenTime, Seal, ThousandEyes, Sacrifice };
+                     Potion, Whetstone, Frenzy, Heart, Crystal, Scythe, Crossbow, PoisonBow, BlastCrossbow, Ricochet,
+                     HolySword, BellHammer, TwinBlades, Spear, SoulWheel,
+                     HeavyBlade, Contract, FrozenTime, Seal, ThousandEyes, Sacrifice, Mastery };
 
 namespace Balance {
 // Keep the draw order stable for seeded V1 rooms.
@@ -30,7 +31,8 @@ constexpr std::size_t blessingIndex(Upgrade id) {
     return blessings.size();
 }
 constexpr std::array chestItems{Upgrade::Potion, Upgrade::Whetstone, Upgrade::Frenzy, Upgrade::Heart};
-constexpr std::array chestGear{Upgrade::Scythe, Upgrade::Crossbow};
+constexpr std::array chestGear{Upgrade::Scythe, Upgrade::Crossbow, Upgrade::PoisonBow, Upgrade::BlastCrossbow, Upgrade::Ricochet,
+                               Upgrade::HolySword, Upgrade::BellHammer, Upgrade::TwinBlades, Upgrade::Spear, Upgrade::SoulWheel};
 constexpr std::array houndOptions{Upgrade::HeavyBlade, Upgrade::Contract};
 constexpr std::array executionerOptions{Upgrade::ThousandEyes, Upgrade::Sacrifice};
 }
@@ -39,6 +41,14 @@ inline std::optional<WeaponId> weaponReward(Upgrade choice) {
     switch (choice) {
     case Upgrade::Scythe: return WeaponId::Scythe;
     case Upgrade::Crossbow: return WeaponId::Crossbow;
+    case Upgrade::PoisonBow: return WeaponId::PoisonBow;
+    case Upgrade::BlastCrossbow: return WeaponId::BlastCrossbow;
+    case Upgrade::Ricochet: return WeaponId::Ricochet;
+    case Upgrade::HolySword: return WeaponId::HolySword;
+    case Upgrade::BellHammer: return WeaponId::BellHammer;
+    case Upgrade::TwinBlades: return WeaponId::TwinBlades;
+    case Upgrade::Spear: return WeaponId::Spear;
+    case Upgrade::SoulWheel: return WeaponId::SoulWheel;
     case Upgrade::HeavyBlade: return WeaponId::HeavyBlade;
     case Upgrade::ThousandEyes: return WeaponId::ThousandEyes;
     default: return std::nullopt;
@@ -68,6 +78,7 @@ struct RunStats {
     int maxHp = Balance::maxHealth;
     WeaponId meleeId = WeaponId::Rapier;
     WeaponId rangedId = WeaponId::BoneBow;
+    int meleeLevel=0, rangedLevel=0;
     int crystals = 0;
     float speed = Balance::walkSpeed;
     float rollDelay = Balance::rollCooldown;
@@ -144,25 +155,52 @@ struct RunStats {
         if (contract && hp>0) heal(Balance::contractHeal);
     }
 
-    bool equip(WeaponId id) {
-        // Only the equipped types belong in this copyable preview.
-        (Balance::baseWeapon(id).ranged() ? rangedId : meleeId) = id;
+    bool equip(WeaponId id,int level=0) {
+        bool ranged=Balance::baseWeapon(id).ranged();
+        (ranged ? rangedId : meleeId) = id;
+        (ranged ? rangedLevel : meleeLevel) = level;
         return true;
     }
 
-    WeaponStats effective(WeaponId id) const {
+    // Shared by the real attack and the card preview, including unequipped instances.
+    WeaponStats effective(WeaponId id,int level) const {
         using namespace Balance;
-        auto result = baseWeapon(id);
+        auto result=baseWeapon(id);
         long long bonus=1LL*whetstones*whetstoneDamage + 1LL*layers(Upgrade::Damage)*damageBonus;
         if (sacrifice) bonus+=sacrificeDamage;
-        result.damage=add(result.damage,bonus+(frenzyRooms>0 ? frenzyDamage : 0));
-        result.interval/=1+attackRate*layers(Upgrade::Haste);
-        if (result.ranged()) result.arrows=add(result.arrows,layers(Upgrade::Spread));
+        if (frenzyRooms>0) bonus+=frenzyDamage;
+        double rate=1+double(attackRate)*layers(Upgrade::Haste);
+        result.native=result.arrows;
+        switch (id) {
+        case WeaponId::Rapier: bonus+=6LL*level; result.reach+=5.f*level; break;
+        case WeaponId::BoneBow: bonus+=5LL*level; result.speed+=60.f*level; break;
+        case WeaponId::Scythe: bonus+=5LL*level; result.reach+=12.f*level; break;
+        case WeaponId::Crossbow: bonus+=3LL*level; rate+=.08*level; break;
+        case WeaponId::HeavyBlade: bonus+=12LL*level; break;
+        case WeaponId::ThousandEyes: result.native=add(result.native,level); break;
+        case WeaponId::PoisonBow:
+            result.poison=add(poisonTick,2LL*level);
+            result.duration=poisonDuration+.5*level;
+            break;
+        case WeaponId::BlastCrossbow: bonus+=8LL*level; result.area=splashRadius+22.f*level; break;
+        case WeaponId::HolySword: result.multiplier=waveRatio+.15*level; break; // Travels to the wall.
+        case WeaponId::Ricochet: result.bounces=add(bounceCount,level); break;
+        case WeaponId::BellHammer:
+            result.area=shockRadius+20.f*level;
+            result.multiplier=shockRatio+.10*level;
+            break;
+        case WeaponId::TwinBlades: result.multiplier=echoRatio+.20*level; break;
+        case WeaponId::Spear: result.reach+=16.f*level; result.multiplier=tipRatio+.15*level; break;
+        case WeaponId::SoulWheel: result.multiplier=1+.25*level; break;
+        }
+        result.damage=add(result.damage,bonus);
+        result.interval=float(result.interval/rate);
+        if (result.ranged()) result.arrows=add(result.native,layers(Upgrade::Spread));
         else result.reach+=layers(Upgrade::Reach)*rangeBonus;
         return result;
     }
-    WeaponStats melee() const { return effective(meleeId); }
-    WeaponStats ranged() const { return effective(rangedId); }
+    WeaponStats melee() const { return effective(meleeId,meleeLevel); }
+    WeaponStats ranged() const { return effective(rangedId,rangedLevel); }
 
     bool apply(Upgrade choice) {
         if (auto id=weaponReward(choice)) return equip(*id);

@@ -87,7 +87,34 @@ struct WeaponPose {
         DrawLineEx(at(x,y),at(u,v),w,color);
     }
     void draw(WeaponId id) const {
-        if (id==WeaponId::Scythe) {
+        if (id==WeaponId::HolySword) {
+            line(10,0,52,0,10,ink);
+            line(12,0,51,0,7,GOLD);
+            line(22,0,54,0,3,WHITE);
+            line(19,-11,19,11,4,brass);
+            DrawCircleV(at(19,0),4,WHITE);
+        } else if (id==WeaponId::BellHammer) {
+            line(6,0,46,0,6,brass);
+            line(43,-16,43,16,20,ink);
+            line(43,-15,43,15,16,edge);
+            line(43,-8,43,8,17,brass);
+            DrawCircleV(at(43,0),5,GOLD);
+        } else if (id==WeaponId::TwinBlades) {
+            for (float sign : {-1.f,1.f}) {
+                line(8,3*sign,34,12*sign,7,ink);
+                line(12,4*sign,36,13*sign,4,VIOLET);
+                line(17,2*sign,14,12*sign,3,edge);
+            }
+        } else if (id==WeaponId::Spear) {
+            line(-14,0,63,0,7,ink);
+            line(-14,0,63,0,3,brass);
+            DrawTriangle(at(81,0),at(56,-7),at(56,7),edge);
+            line(56,0,77,0,2,mint);
+        } else if (id==WeaponId::SoulWheel) {
+            DrawRing(at(23,0),9,17,0,360,24,ink);
+            DrawRing(at(23,0),11,15,0,360,24,mint);
+            DrawPoly(at(23,0),6,6,0,brass);
+        } else if (id==WeaponId::Scythe) {
             line(8,0,48,0,7,ink);
             line(9,0,47,0,3,brass);
             line(39,-6,48,3,9,ink);
@@ -96,7 +123,11 @@ struct WeaponPose {
             line(39,-6,48,3,5,edge);
             line(48,3,45,17,5,mint);
             line(45,17,33,26,2,mint);
-        } else if (id==WeaponId::Crossbow) {
+        } else if (id==WeaponId::Ricochet) {
+            line(9,0,40,0,12,ink);
+            line(10,0,40,0,7,brass);
+            line(36,0,42,0,9,GOLD);
+        } else if (id==WeaponId::Crossbow || id==WeaponId::BlastCrossbow) {
             line(7,0,40,0,10,ink);
             line(7,0,40,0,6,leather);
             for (float side : {-1.f,1.f}) {
@@ -105,7 +136,7 @@ struct WeaponPose {
                 line(29,18*side,13,0,1,edge);
             }
             line(13,0,44,0,2,mint);
-            DrawTriangle(at(48,0),at(41,-4),at(41,4),mint);
+            DrawTriangle(at(48,0),at(41,-4),at(41,4),id==WeaponId::BlastCrossbow ? ORANGE : mint);
         } else if (Balance::baseWeapon(id).ranged()) bow();
         else sword();
     }

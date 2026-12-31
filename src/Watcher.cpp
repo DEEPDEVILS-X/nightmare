@@ -138,7 +138,7 @@ void draw(const Boss& boss) {
     bool resting=boss.state==State::AfterDash || boss.state==State::AfterBurst;
     bool burst=boss.state==State::WarnBurst;
     bool dash=boss.state==State::Dash;
-    float progress=dash ? 1.f : 1-boss.timer/(resting ? bossRecovery : burst ? burstWarning : dashWarning);
+    float progress=boss.progress();
     float opening=resting ? std::max(0.f,1-4*progress) : std::min(1.f,progress*5);
     float open=0.38f+0.62f*opening;
     Vector2 gaze{};

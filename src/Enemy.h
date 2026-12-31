@@ -29,7 +29,7 @@ struct Shot {
 };
 
 enum class EnemyKind { Chaser, Shooter, Elite, Boss };
-enum class Phase { Chase, Windup, Track, Locked, Recover };
+enum class Phase { Chase, Windup, Track, Locked, AimPause, Recover };
 
 class Enemy {
 public:
@@ -44,15 +44,20 @@ public:
     const EnemyKind kind;
     Vector2 center;
     Vector2 aim{1, 0};
+    const Balance::OrdinaryEnemyStats tuning;
     const int maxHp;
     int hp;
     struct Corrosion {
         int damage=0;
         double remaining=0, nextTick=0;
     } corrosion;
+    struct Poison {
+        std::size_t instance;
+        int damage;
+        double remaining, nextTick;
+    };
+    std::vector<Poison> poisons;
     bool canBurst=true;
-    int shotCount=1;
-    Vector2 shotDirection(int index) const;
     const bool elite;
     float strikeLeft=0;
     Vector2 strikeAim{};
@@ -65,25 +70,29 @@ public:
 protected:
     // Single game thread. IDs never depend on position in the enemy list.
     inline static UnitId nextId = playerId+1;
-    Enemy(Vector2 spawn, EnemyKind category, bool shooter, int health=Balance::ordinary.hp)
-        : id(nextId++), kind(category), center(spawn), maxHp(health), hp(health),
+    Enemy(Vector2 spawn, EnemyKind category, bool shooter, int health,
+          Balance::OrdinaryEnemyStats stats=Balance::ordinary)
+        : id(nextId++), kind(category), center(spawn), tuning(stats), maxHp(health), hp(health),
           elite(category==EnemyKind::Elite), phase(shooter ? Phase::Track : Phase::Chase),
           timer(shooter ? Balance::trackTime : 0), ranged(shooter) {}
     void face(Vector2 point);
-    bool approach(float dt, Vector2 target);
+    bool approach(float dt, Vector2 target,float speed);
     void strike(Player& player,int damage);
-    void fire(std::vector<Shot>& shots,int damage) const;
 };
 
 class Chaser : public Enemy {
 public:
-    explicit Chaser(Vector2 spawn) : Enemy(spawn, EnemyKind::Chaser, false) {}
+    explicit Chaser(Vector2 spawn,Balance::OrdinaryEnemyStats stats=Balance::ordinary)
+        : Enemy(spawn,EnemyKind::Chaser,false,stats.hp,stats) {}
     void update(float dt, Player& player, std::vector<Shot>& shots) override;
 };
 
 class Shooter : public Enemy {
 public:
-    explicit Shooter(Vector2 spawn) : Enemy(spawn, EnemyKind::Shooter, true) {}
+    explicit Shooter(Vector2 spawn,Balance::OrdinaryEnemyStats stats=Balance::ordinary,int ordinal=0)
+        : Enemy(spawn,EnemyKind::Shooter,true,stats.hp,stats) {
+        timer=stats.trackTime+ordinal*Balance::shooterStagger;
+    }
     void update(float dt, Player& player, std::vector<Shot>& shots) override;
 };
 
@@ -93,25 +102,39 @@ public:
     explicit Elite(Vector2 spawn, Type type);
     void update(float dt, Player& player, std::vector<Shot>& shots) override;
     const Type type;
+    const std::vector<Shot>& warningShots() const { return planned; }
 private:
-    bool secondSwing=false;
-    bool nextVolley=false;
+    const Balance::EliteStats& stats;
+    std::vector<Shot> planned;
+    bool secondSwing=false, secondVolley=false;
+    void beginCycle();
+    void planVolley(const Balance::Volley& volley,bool tracking=false);
 };
 
 class Boss : public Enemy {
 public:
+    enum class Type { Watcher, BlindLord };
+    enum class Stage { Normal, Enraged };
     enum class State { WarnDash, Dash, AfterDash, WarnBurst, AfterBurst };
-    explicit Boss(Vector2 playerPosition, Vector2 spawn = Balance::bossSpawn,
-                  int health = Balance::bossHealth);
+    explicit Boss(Vector2 playerPosition, Vector2 spawn=Balance::bossSpawn, Type type=Type::Watcher);
     void update(float dt, Player& player, std::vector<Shot>& shots) override;
-    Vector2 burstDirection(int index) const { return rays.at(index); }
+    const std::vector<Shot>& warningShots() const { return planned; }
+    float progress() const { return state==State::Dash ? 1.f : 1-std::clamp(timer/duration,0.f,1.f); }
 
-    State state = State::WarnDash;
+    const Type type;
+    Stage stage=Stage::Normal;
+    State state=State::WarnDash;
     Vector2 destination{};
 
 private:
-    void lockDash(Vector2 playerPosition);
-    bool dashHit = false;
-    bool shifted = false;
-    std::array<Vector2,Balance::burstCount> rays{};
+    void beginCycle(Vector2 playerPosition);
+    void lockDash(Vector2 playerPosition,float warning);
+    void wait(State next,float seconds);
+    void planRing();
+    const Balance::BurstPattern& pattern() const;
+    const Balance::BossStats& stats;
+    bool dashHit=false, secondDash=false;
+    float duration=1;
+    int round=0;
+    std::vector<Shot> planned;
 };

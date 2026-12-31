@@ -61,6 +61,7 @@ add_test(NAME minimap COMMAND minimap_tests)
 
 add_executable(campaign_tests tests/RunTests.cpp src/Minimap.cpp ${game_rules})
 target_include_directories(campaign_tests PRIVATE src)
+target_compile_definitions(campaign_tests PRIVATE FIXED_LAYOUT)
 target_compile_features(campaign_tests PRIVATE cxx_std_17)
 target_link_libraries(campaign_tests PRIVATE raylib)
 add_test(NAME ten_floor_run COMMAND campaign_tests)

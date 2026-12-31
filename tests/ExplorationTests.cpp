@@ -49,13 +49,13 @@ void route() {
     tick(g,true);
     check(g.currentRoom().id==0, "43 pixels from midpoint");
     cross(g,1072,462,1,{60,420});
-    check(g.locked() && g.combat.enemies.size()==1 && g.player.isInvincible(), "first battle");
+    check(g.locked() && g.combat.enemies.size()==3 && g.player.isInvincible(), "first battle");
     check(g.combat.enemies.front()->center.x>560, "far spawn");
     place(g,18,420);
     tick(g,true);
     check(g.currentRoom().id==1 && g.nearbyDoor()==Dungeon::noRoom, "locked return");
     clear(g);
-    check(g.kills==1,"first kill");
+    check(g.kills==3,"first room");
     for (int i=0;i<15;++i) tick(g,false,{},.05f);
     check(!g.player.isInvincible(),"protection expired");
     cross(g,560,18,4,{560,780});
@@ -76,13 +76,15 @@ void route() {
     check(g.currentRoom().cleared && g.combat.enemies.empty(), "safe revisit");
     cross(g,18,420,0,{1060,420});
     cross(g,1102,420,1,{60,420});
-    check(g.kills==1 && g.experience.xp==10 && g.visitedCount()==3 &&
+    check(g.kills==3 && g.experience.xp==30 && g.visitedCount()==3 &&
           !g.player.isInvincible(), "no duplicate kills or XP");
     cross(g,1102,420,2,{60,420});
-    check(g.combat.enemies.size()==2 && g.locked(), "second battle");
+    check(g.combat.enemies.size()==4 && g.locked(), "second battle");
     g.combat.enemies.front()->takeDamage(999);
     tick(g);
-    check(g.locked() && g.kills==2 && g.combat.enemies.front()->ranged, "still locked");
+    check(g.screen==Screen::LevelUp,"mid wave upgrade");
+    g.choose(0);
+    check(g.locked() && g.kills==4 && g.combat.enemies.back()->ranged, "still locked");
     clear(g);
     cross(g,560,18,5,{560,780});
     place(g,18,420);
@@ -96,10 +98,10 @@ void route() {
     cross(g,560,822,3,{560,60});
     place(g,560,420);
     tick(g,true);
-    check(g.currentRoom().kind==Dungeon::Kind::Stairs && g.kills==3 &&
+    check(g.currentRoom().kind==Dungeon::Kind::Stairs && g.kills==7 &&
           g.visitedCount()==6 && g.screen==Screen::Battle && g.floorNumber==1, "stairs only");
     cross(g,560,18,2,{560,780});
-    check(g.kills==3 && g.combat.enemies.empty() && !g.locked(), "back from stairs");
+    check(g.kills==7 && g.combat.enemies.empty() && !g.locked(), "back from stairs");
 }
 
 void transition() {
@@ -112,6 +114,7 @@ void transition() {
     g.update(.01f,{1,0},{560,420},true,false,false);
     check(g.player.rolling() && !g.combat.arrows.empty(), "rolling with arrow in flight");
     float cooldown=g.player.cooldown();
+    g.combat.pending.push_back({WeaponId::TwinBlades,{500,300},{1,0},.12f,82,85,12,{}});
     g.combat.slashLeft=.1f;
     g.combat.slashContacts.push_back({500,300});
     g.combat.shots.push_back({{500,300},{1,0}});
@@ -127,7 +130,7 @@ void transition() {
     check(g.player.usingBow() && g.player.health()==90 && g.player.attributes().ranged().damage==22, "keep stats");
     g.player.attack(g.combat);
     check(g.combat.arrows.empty() && g.combat.shots.empty() && g.combat.slashLeft==0 &&
-          g.combat.slashContacts.empty(), "weapon cooldown and transient cleanup");
+          g.combat.slashContacts.empty() && g.combat.pending.empty(), "weapon cooldown and transient cleanup");
     for (int i=0;i<14;++i) tick(g,false,{},.05f);
     check(g.player.isInvincible(),"protected for 0.70 seconds");
     tick(g,false,{},.05f);
